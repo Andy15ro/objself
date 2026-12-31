@@ -5,6 +5,8 @@ export const $ = <T extends HTMLElement = HTMLElement>(q:string, root:ParentNode
 export const $$ = <T extends HTMLElement = HTMLElement>(q:string, root:ParentNode=document) => Array.from(root.querySelectorAll<T>(q))
 export const escape = (v:string) => v.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;")
 const paths:Record<string,string> = {
+  star:'M12 2.7l2.94 5.96 6.58.96-4.76 4.64 1.12 6.55L12 17.72l-5.88 3.09 1.12-6.55-4.76-4.64 6.58-.96Z',
+  week:'M5 4H19Q21 4 21 6V18Q21 20 19 20H5Q3 20 3 18V6Q3 4 5 4ZM3 9H21M9 9V20M15 9V20',
   calendar:'M6 5H18Q21 5 21 8V18Q21 21 18 21H6Q3 21 3 18V8Q3 5 6 5ZM3 10H21M7 3V7M17 3V7M8 15H10V17H8Z',
   grid:'M4 3H20Q21 3 21 4V20Q21 21 20 21H4Q3 21 3 20V4Q3 3 4 3ZM9 3V21M15 3V21M3 9H21M3 15H21',
   bars:'M4 20V13M10 20V5M16 20V10M22 20V3',

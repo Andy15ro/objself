@@ -39,6 +39,12 @@ Deschide [Objself](http://127.0.0.1:5173) și păstrează terminalul deschis. Po
 4. **Progress** arată totalurile și calendarele personale. Deschide o dată pentru detalii și corecturi. Grilele acceptă tastele săgeți și Enter. **Date list** arată valorile lunii în text.
 5. În **Year plan**, meniul cu trei puncte deschide instrucțiunile, arhiva și copierea planului. Copierea păstrează structura și notițele. Datele țintă, programările, calendarele și istoricul rămân în anul inițial. Destinația trebuie să fie liberă.
 
+## Planificarea săptămânii
+
+În **Today → Week** vezi toate activitățile programate și încă nebifate, de luni până duminică. Săgețile schimbă săptămâna. Apasă **Add** sub o zi pentru a programa activități sau data pentru a deschide lista completă a zilei. Dacă bifezi o activitate, aceasta dispare din panoul săptămânal. Poți anula bifa din **Day**.
+
+Apasă steaua din oricare listă pentru a afișa o activitate înaintea celorlalte în fiecare zi programată. Poți reordona manual activitățile în cadrul fiecărui grup. Apasă titlul pentru a alege **Time range** (început și sfârșit în aceeași zi), **Duration** (1–1440 de minute) sau **No time set**. Timpul și steaua se aplică tuturor aparițiilor acelui obiectiv sau acelei acțiuni. Programarea zilelor rămâne independentă.
+
 ## Păstrarea datelor în versiunea locală
 
 Datele rămân în IndexedDB în profilul de browser folosit, la adresa exactă a aplicației. Folosește aceeași adresă și același port la fiecare pornire. Schimbarea browserului, a portului sau a adresei între `localhost` și `127.0.0.1` deschide alt spațiu. Evită ferestrele private pentru utilizarea zilnică.

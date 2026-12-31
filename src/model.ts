@@ -2,9 +2,11 @@ import { first, last, shift, weekday, validDay, yearOf, localDay, sequence } fro
 import type { Day } from './dates.ts'
 
 export type Kind = 'ambition'|'goal'|'action'
+export type Timing = {start:string,end:string} | {minutes:number}
 export type Item = {
   id:string, year:number, kind:Kind, slot:number, parent:string,
   title:string, notes:string, success:string, target:Day, archived:Day
+  favorite?:boolean, timing?:Timing
 }
 export type Rule = { item:string, start:Day, end:Day, days:number[] }
 export type Mark = {item:string, date:Day}
@@ -71,12 +73,36 @@ export function checklist(s:State,date:Day) {
   const ids = s.orders.find(o=>o.date===date)?.ids || []
   const rank = (id:string) => ids.includes(id) ? ids.indexOf(id) : ids.length
   return s.items.filter(i=>i.year===yearOf(date) && i.kind!=='ambition' && scheduled(s,i,date))
-    .sort((a,b)=>rank(a.id)-rank(b.id))
+    .sort((a,b)=>Number(!!b.favorite)-Number(!!a.favorite) || rank(a.id)-rank(b.id))
+}
+export function weeklyAgenda(s:State,day:Day) {
+  const monday=shift(day,-weekday(day))
+  return allDays.map(n=>{
+    const date=shift(monday,n)
+    const planned=checklist(s,date)
+    return {date,planned:planned.length,remaining:planned.filter(i=>!checked(s,i.id,date))}
+  })
+}
+export function timingValid(t:unknown):t is Timing {
+  if(!t || typeof t!=='object' || Array.isArray(t)) return false
+  const keys=Object.keys(t).sort().join()
+  if(keys==='minutes' && 'minutes' in t) {
+    return typeof t.minutes==='number' && Number.isInteger(t.minutes) && t.minutes>=1 && t.minutes<=1440
+  }
+  const clock=(v:unknown):v is string=>typeof v==='string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v)
+  return keys==='end,start' && 'start' in t && 'end' in t && clock(t.start) && clock(t.end) && t.start<t.end
+}
+export function timeLabel(t?:Timing) {
+  if(!t) return ''
+  if('start' in t) return t.start+'–'+t.end
+  const hours=Math.floor(t.minutes/60), minutes=t.minutes%60
+  return [hours?hours+' h':'', minutes?minutes+' min':''].filter(Boolean).join(' ')
 }
 export function reorder(s:State,date:Day,id:string,delta:number) {
-  const ids = checklist(s,date).map(i=>i.id)
+  const list=checklist(s,date)
+  const ids = list.map(i=>i.id)
   const index = ids.indexOf(id)
-  if (index<0 || !ids[index+delta]) return
+  if (index<0 || !ids[index+delta] || !!list[index].favorite!==!!list[index+delta].favorite) return
   ids.splice(index,1)
   ids.splice(index+delta,0,id)
   s.orders = s.orders.filter(o=>o.date!==date)
@@ -156,7 +182,11 @@ export function parseBackup(raw:string):State {
       (validDay(day) && day>=first(i.year) && day<=last(i.year))))
   }
   for(const i of s.items) {
-    obj(i,'id year kind slot parent title notes success target archived')
+    // Older backups and IndexedDB rows omit these two optional fields.
+    const {favorite,timing,...base}=i
+    obj(base,'id year kind slot parent title notes success target archived')
+    check(favorite===undefined || (typeof favorite==='boolean' && i.kind!=='ambition'))
+    check(timing===undefined || (timingValid(timing) && i.kind!=='ambition'))
     title(i.title)
     check(id(i.id) && s.plans.some(p=>p.year===i.year) && ['ambition','goal','action'].includes(i.kind))
     check(typeof i.notes==='string' && typeof i.success==='string')

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {calendar,shift,localDay,weekday,shade,validDay,first,last,suggest} from '../src/dates.ts'
 import {blank,addItem,archive,active,copyPlan,schedule,allDays,reorder,skip,checklist,checked,totals,toggle,parseBackup,backup,preview,getItem} from '../src/model.ts'
 import {Workspace} from '../src/storage.ts'
+import {weeklyAgenda,timeLabel,timingValid} from '../src/model.ts'
 
 const day='2024-02-29', today='2024-12-30'
 function seed(){
@@ -12,6 +13,63 @@ function seed(){
   for(const item of ids) schedule(s,{item,start:day,end:day,days:allDays})
   return {s,ids,goal}
 }
+test('one Monday–Sunday agenda includes both plan years and excludes skipped and completed rows',()=>{
+  const {s,ids,goal}=seed()
+  schedule(s,{item:goal.id,start:'2024-12-30',end:'2024-12-31',days:allDays})
+  schedule(s,{item:ids[1],start:'2024-12-30',end:'2024-12-31',days:allDays})
+  skip(s,goal.id,'2024-12-31')
+  toggle(s,ids[1],'2024-12-30',today)
+  const next=addItem(s,2025,'goal',1,'Learn')
+  schedule(s,{item:next.id,start:'2025-01-01',end:'2025-01-31',days:[2,6]})
+  const agenda=weeklyAgenda(s,'2025-01-03')
+  assert.equal(agenda.length,7)
+  assert.equal(agenda[0].date,'2024-12-30')
+  assert.equal(agenda[6].date,'2025-01-05')
+  assert.deepEqual(agenda.map(d=>d.remaining.map(i=>i.id)),[[goal.id],[ids[1]],[next.id],[],[],[],[next.id]])
+  assert.equal(agenda[0].planned,2)
+  toggle(s,ids[1],'2024-12-30',today)
+  assert.equal(weeklyAgenda(s,'2024-12-31')[0].remaining.length,2)
+})
+test('favorite grouping is stable, supports manual reordering, and does not change totals',()=>{
+  const {s,ids}=seed()
+  const [a,b,c]=ids
+  for(const key of [b,c]) getItem(s,key).favorite=true
+  const order=()=>checklist(s,day).map(i=>i.id)
+  assert.deepEqual(order(),[b,c,a])
+  reorder(s,day,a,-1)
+  assert.deepEqual(order(),[b,c,a])
+  reorder(s,day,c,-1)
+  assert.deepEqual(order(),[c,b,a])
+  toggle(s,c,day,today)
+  assert.deepEqual(weeklyAgenda(s,day)[3].remaining.map(i=>i.id),[b,a])
+  delete getItem(s,c).favorite
+  assert.deepEqual(order(),[b,c,a])
+  assert.deepEqual([...totals(s).get(day)],[c])
+})
+test('intervals, duration and favorites work with existing and new backups',()=>{
+  const {s,ids}=seed()
+  assert.deepEqual(parseBackup(backup(s)),s)
+  const gym=getItem(s,ids[0])
+  gym.timing={start:'08:05',end:'09:15'}
+  gym.favorite=true
+  getItem(s,ids[1]).timing={minutes:75}
+  assert.deepEqual(parseBackup(backup(s)),s)
+  assert.equal(timeLabel(gym.timing),'08:05–09:15')
+  assert.equal(timeLabel({minutes:75}),'1 h 15 min')
+  assert.equal(timeLabel({minutes:60}),'1 h')
+  assert.equal(timeLabel({minutes:5}),'5 min')
+  assert.equal(timeLabel(),'')
+  for(const bad of [{minutes:-1},{minutes:0},{minutes:1441},{minutes:1.5},{minutes:'30'},
+    {start:'10:00',end:'09:00'},{start:'20:00',end:'20:00'},{start:'11:77',end:'24:01'},
+    {start:'05:00',end:'08:00',minutes:90},{}]) {
+    assert.equal(timingValid(bad),false)
+    gym.timing=bad
+    assert.throws(()=>parseBackup(backup(s)))
+  }
+  delete gym.timing
+  gym.favorite='true'
+  assert.throws(()=>parseBackup(backup(s)))
+})
 test('daily count and linked history on the leap day',()=>{
   let {s,ids,goal}=seed()
   const [gym,read]=ids

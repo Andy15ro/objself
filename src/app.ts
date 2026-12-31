@@ -5,7 +5,7 @@ import { getItem, active, slots, uid, addItem, archive, copyPlan, schedule, togg
 import type { State, Item } from './model.ts'
 import { Workspace, connect } from './storage.ts'
 import { Cloud, SessionExpired } from './cloud.ts'
-import { plan, chart, newPlanView, editorFor, guidedEditor, editor, planOptions, help, copyPreview } from './plan.ts'
+import { plan, chart, newPlanView, editorFor, guidedEditor, editor, planOptions, help, copyPreview, readTiming } from './plan.ts'
 import type { PlanView, Editor } from './plan.ts'
 import { todayPage, dayPanel, taskMenu, scheduleForm, readRule, updateSchedule } from './day.ts'
 import type { ScheduleView } from './day.ts'
@@ -17,6 +17,7 @@ const app=$('#app')
 const sheet=$<HTMLDialogElement>('#sheet')
 const mobile=matchMedia('(max-width: 760px)')
 let today=localDay(), day=today
+let weekly=false
 let store:Workspace, page:Page, pv:PlanView
 let gv={year:yearOf(today),month:0,scroll:0,list:false}
 let inspect:{date:string,id:string}|undefined
@@ -62,14 +63,14 @@ function updateStatus() {
 function render() {
   const s=state()
   const nav=(Object.keys(pages) as Page[]).map(p=>`<button data-act="nav" data-page="${p}" ${p===page?'aria-current="page"':''}>${icon(p==='plan'?'grid':p==='today'?'calendar':'bars',21)}${pages[p]}</button>`).join('')
-  document.title=pages[page]+' · Objself'
+  document.title=(page==='today' && weekly?'Week':pages[page])+' · Objself'
   const oldWidth=$<HTMLElement>('.bar i')?.style.width
-  const screen=page==='plan'?plan(s,pv):page==='today'?todayPage(s,day,today):progress(s,gv,today)
+  const screen=page==='plan'?plan(s,pv):page==='today'?todayPage(s,day,today,weekly):progress(s,gv,today)
   app.innerHTML=`<div class="rail">${brand}<nav aria-label="Main">${nav}</nav>
     <div class="rail-foot">${button('settings','Settings','gear','','plain')}
     <div>${icon(cloud?'check':'device',16)}<span class="local-state" role="status">${syncText()}</span></div></div></div>
     <div class="mobile top">${brand}${cloud?`<span class="local-state">${syncText()}</span>`:''}${ib('settings','Settings','gear')}</div>
-    <main class="${page}">${screen}</main>`
+    <main class="${page==='today' && weekly?'weekly':page}">${screen}</main>`
   if(page==='progress') for(const sc of $$('.heat-scroll')) sc.scrollLeft=gv.scroll
   if(oldWidth && $('.bar i') && !matchMedia('(prefers-reduced-motion: reduce)').matches)
     $('.bar i').animate([{width:oldWidth},{width:$('.bar i').style.width}],{duration:280,easing:'ease-out'})
@@ -98,6 +99,7 @@ function showDay() {
 }
 function close() {
   if(store.failure) return
+  if(edit) render()
   const back=inspect && !$('.tasks',sheet)
   if(back) { edit=undefined; showDay(); return }
   if(!sheet.open && pv.editor) {
@@ -123,9 +125,10 @@ function openPlan(y:number) {
   change(s=>s.preferences.lastYear=y)
   navigate('plan')
 }
-function goDate(d:string) {
+function goDate(d:string,showWeek=false) {
   if(!validDay(d)) return
   day=d
+  weekly=showWeek
   navigate('today')
 }
 function openEdit(ed:Editor,year=pv.year) {
@@ -160,6 +163,7 @@ function saveEditor(form:HTMLFormElement) {
   const guided=form.id==='guide'
   const ed=guided?guidedEditor(pv,state()):edit||pv.editor
   if(!ed) return
+  const timing=readTiming(form)
   const input=$<HTMLInputElement>(guided?'#quick':'#editTitle',form)
   const title=input.value.trim()
   input.setCustomValidity(title?'':'Enter a title.')
@@ -172,6 +176,12 @@ function saveEditor(form:HTMLFormElement) {
     ed.id=i.id
     i.title=title
     if(!guided) {
+      if(i.kind!=='ambition') {
+        if(data.has('favorite')) i.favorite=true
+        else delete i.favorite
+        if(timing) i.timing=timing
+        else if(timing===undefined) delete i.timing
+      }
       i.notes=String(data.get('notes'))
       i.success=String(data.get('success'))
       const date=String(data.get('target'))
@@ -315,11 +325,19 @@ function action(btn:HTMLElement) {
   if(store.failure && !['retry','discard','draft-export'].includes(act!)) return
   switch(act) {
     case 'nav':
-      if(btn.dataset.page==='today') day=today
+      if(btn.dataset.page==='today') {day=today;weekly=false}
       navigate(btn.dataset.page as Page); break
-    case 'today': goDate(today); break
+    case 'day-view':case 'week-view':
+      goDate(day,act==='week-view')
+      $(`[data-act="${act}"]`)?.focus({preventScroll:true})
+      break
+    case 'today': goDate(today,weekly); break
     case 'date': goDate(date); break
-    case 'next': case 'prev': goDate(shift(day,act==='next'?1:-1)); break
+    case 'next': case 'prev': goDate(shift(day,(act==='next'?1:-1)*(weekly?7:1)),weekly); break
+    case 'week-add':
+      if(active(s,yearOf(date)).some(i=>i.kind!=='ambition')) startSchedule({item:'',date,mode:'once'})
+      else openPlan(yearOf(date))
+      break
     case 'create-plan': openPlan(page==='progress'?gv.year:yearOf(day));break
     case 'to-plan': openPlan(s.preferences.lastYear);break
     case 'options': modal(planOptions(s,pv));break
@@ -349,11 +367,23 @@ function action(btn:HTMLElement) {
     case 'add-date':case 'routine':
       startSchedule({item:id,date:suggest(getItem(s,id).year,today),mode:act==='routine'?'daily':'once'});break
     case 'choose':startSchedule({item:'',date:day,mode:'once'});break
-    case 'toggle':{
+    case 'favorite':case 'toggle':{
       const scroll=sheet.scrollTop
-      change(d=>toggle(d,id,date,today))
+      change(d=>{
+        if(act==='toggle') toggle(d,id,date,today)
+        else {
+          const item=getItem(d,id)
+          if(item.favorite) delete item.favorite
+          else item.favorite=true
+        }
+      })
       render(); showDay();sheet.scrollTop=scroll
-      $(`[data-act="toggle"][data-id="${id}"]`,inspect?sheet:app)?.focus({preventScroll:true})
+      const target=$(`[data-act="${act}"][data-id="${id}"][data-date="${date}"]`,inspect?sheet:app)
+      if(target) target.focus({preventScroll:true})
+      else if(weekly && page==='today') {
+        $(`.week-date[data-date="${date}"]`)?.focus({preventScroll:true})
+        message('Completed · Open the day to undo')
+      }
       break
     }
     case 'task-menu':task={date,id};modal(taskMenu(s,getItem(s,id),date));break
@@ -447,7 +477,7 @@ document.addEventListener('change',ev=>{
     if(page==='plan') openPlan(Number(field.value))
     else {gv.year=Number(field.value);gv.scroll=0;gv.month=0;render()}
   }
-  if(field.id==='day') goDate(field.value)
+  if(field.id==='day') goDate(field.value,weekly)
   if(field.id==='import') void loadFile(field)
   if(field.id==='jump') {
     gv.month=Number(field.value)

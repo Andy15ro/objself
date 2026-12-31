@@ -1,17 +1,69 @@
 import { $, $$, escape as e, icon, ib, button, idAttr, count, heading, emptyIcon } from './ui.ts'
-import { first,last,yearOf,formatDay,shift,weekday,weekdays,sequence,shade,validDay } from './dates.ts'
-import { active,bySlot,getItem,checked,scheduled,checklist,totals,matches,allDays,preview } from './model.ts'
+import { first,last,yearOf,formatDay,shift,weekday,weekdays,months,sequence,shade,validDay } from './dates.ts'
+import { active,bySlot,getItem,checked,scheduled,checklist,totals,matches,allDays,preview,weeklyAgenda,timeLabel } from './model.ts'
 import type { State, Item, Rule } from './model.ts'
 
-export function todayPage(s:State,day:string,today:string) {
+function viewHeader(title:string,weekly:boolean) {
+  return `<header class="page-head agenda-head"><h1>${title}</h1>
+    <div class="row"><div class="view-switch" role="group" aria-label="Checklist view">
+      ${button('day-view','Day','list',`aria-pressed="${!weekly}"`)}
+      ${button('week-view','Week','week',`aria-pressed="${weekly}"`)}
+    </div>${button('to-plan','<span>Year plan</span>','grid','aria-label="Open saved year plan"','outline')}</div></header>`
+}
+function favoriteButton(i:Item,date:string) {
+  const label=i.favorite?'Remove '+i.title+' from favorites':'Add '+i.title+' to favorites'
+  return ib('favorite',label,'star',idAttr(i.id)+` data-date="${date}" aria-pressed="${!!i.favorite}"`,'star')
+}
+function checkButton(i:Item,date:string,today:string,done:boolean) {
+  return `<button role="checkbox" aria-checked="${done}" aria-label="${e(i.title)}" type="button" class="check" data-act="toggle" ${idAttr(i.id)} data-date="${date}" ${date>today?'disabled title="Available on this date"':''}><span>${done?icon('check',17):''}</span></button>`
+}
+function weekRange(start:string,end:string) {
+  if(yearOf(start)!==yearOf(end)) return formatDay(start,'short')+' – '+formatDay(end,'short')
+  const a=Number(start.slice(5,7)),b=Number(end.slice(5,7))
+  return months[a-1]+' '+Number(start.slice(-2))+' – '+(a===b?'':months[b-1]+' ')+Number(end.slice(-2))+', '+yearOf(end)
+}
+function weekPage(s:State,day:string,today:string) {
+  const week=weeklyAgenda(s,day)
+  const n=week.reduce((total,d)=>total+d.remaining.length,0)
+  return `${viewHeader('Week',true)}
+    <div class="date-head week-nav">
+      <label class="picker">${weekRange(week[0].date,week[6].date)} ${icon('down',17)}
+        <input id="day" type="date" aria-label="Select week by date" value="${day}" min="1000-01-01" max="9999-12-31">
+      </label>
+      <div class="row tight">${ib('prev','Previous week','left')}${button('today','This week','','','outline small')}${ib('next','Next week','right')}</div>
+    </div>
+    <div class="week-summary"><strong>${n} remaining</strong> <span>All goals · Unfinished items only</span></div>
+    <section class="week-board" aria-label="Weekly agenda">
+      ${week.map(({date,remaining,planned},index)=>{
+        const label=formatDay(date)
+        const canAdd=active(s,yearOf(date)).some(i=>i.kind!=='ambition')
+        return `<section class="week-day ${date===today?'current-day':''}" aria-label="${label}">
+          <button type="button" class="week-date" data-act="date" data-date="${date}" aria-label="Open ${label}" ${date===today?'aria-current="date"':''}>
+            <span>${weekdays[index]}</span><strong>${Number(date.slice(-2))}</strong>
+          </button>
+          <div class="week-slots">${remaining.map(i=>{
+            const parent=getItem(s,i.parent),time=timeLabel(i.timing)
+            return `<div class="week-item ${i.favorite?'pinned':''}">
+              <div class="week-controls">${checkButton(i,date,today,false)}${favoriteButton(i,date)}</div>
+              <button type="button" class="week-details" data-act="item" ${idAttr(i.id)} data-date="${date}">
+                <strong>${e(i.title)}</strong>${parent?`<small>${e(parent.title)}</small>`:''}
+                ${time?`<span class="time-label">${icon('clock',14)}${e(time)}</span>`:''}
+              </button></div>`
+          }).join('') || `<p class="week-empty">${planned?'All done':'No plans'}</p>`}
+          ${button('week-add',canAdd?'Add':'Plan','plus',`data-date="${date}" aria-label="${canAdd?'Add to ':'Create plan for '}${label}"`,'plain')}</div>
+        </section>`
+      }).join('')}
+    </section>`
+}
+export function todayPage(s:State,day:string,today:string,weekly=false) {
+  if(weekly) return weekPage(s,day,today)
   const list=checklist(s,day)
   const days=totals(s)
   const total=days.get(day)?.size||0
   const week=sequence(7).map(n=>shift(day,n-weekday(day)))
   const hasPlan=active(s,yearOf(day)).some(i=>i.kind!=='ambition')
   const add=hasPlan?button('choose','Choose from plan','plus','','primary'):button('create-plan','Create year plan','grid','','primary')
-  return `<header class="page-head"><h1>${day===today?'Today':formatDay(day,'brief')}</h1>
-     ${button('to-plan','<span>Year plan</span>','grid','aria-label="Open saved year plan"','outline')}</header>
+  return `${viewHeader(day===today?'Today':formatDay(day,'brief'),false)}
     <div class="date-head"><label class="picker">${formatDay(day,'month')} ${icon('down',17)}<input type="date" aria-label="Select date" id="day" value="${day}" min="1000-01-01" max="9999-12-31"></label>
     <div class="row tight">${ib('prev','Previous day','left')}${button('today','Today','','','outline small')}${ib('next','Next day','right')}</div></div>
     <div class="strip">${week.map((d,i)=>`<button data-act="date" data-date="${d}" class="${d===day?'chosen':''} ${d===today?'now':''}" aria-pressed="${d===day}" aria-label="${formatDay(d)}, ${count(checklist(s,d).length,'item')}"><span>${weekdays[i]}</span><b>${Number(d.slice(-2))}</b><i class="${checklist(s,d).length?'dot':''}"></i></button>`).join('')}</div>
@@ -31,12 +83,12 @@ export function rows(s:State,d:string,today:string,focus='') {
   return `<ul class="tasks">${list.map(i=>{
     const done=checked(s,i.id,d)
     const parent=getItem(s,i.parent)
-    const sub=[parent?.title, i.archived?'Archived':'',s.rules.some(r=>r.item===i.id && matches(r,d) && r.start!==r.end)?'Routine':'',focus===i.id?(done?'Checked':'Scheduled · unchecked'):''].filter(Boolean).map(t=>e(t!)).join(' · ')
+    const sub=[timeLabel(i.timing),parent?.title, i.archived?'Archived':'',s.rules.some(r=>r.item===i.id && matches(r,d) && r.start!==r.end)?'Routine':'',focus===i.id?(done?'Checked':'Scheduled · unchecked'):''].filter(Boolean).map(t=>e(t!)).join(' · ')
     const attr=idAttr(i.id)+` data-date="${d}"`
     return `<li class="task ${focus===i.id?'highlight':''} ${done?'done':''}">
-      <button role="checkbox" aria-checked="${done}" aria-label="${e(i.title)}" type="button" class="check" data-act="toggle" ${attr} ${d>today?'disabled title="Available on this date"':''}><span>${done?icon('check',17):''}</span></button>
+      ${checkButton(i,d,today,done)}
       <button class="task-title" data-act="item" ${attr}><strong>${e(i.title)}</strong>${sub?`<small>${sub}</small>`:''}</button>
-      ${ib('task-menu','Options for '+i.title,'more',attr)}</li>`
+      ${favoriteButton(i,d)}${ib('task-menu','Options for '+i.title,'more',attr)}</li>`
   }).join('')}</ul>${linked&&!scheduled(s,linked,d)?`<p class="highlight missing">${e(linked.title)} · Not scheduled on this date</p>`:''}
     ${list.length && d>today?'<p>Checkmarks become available on the scheduled date.</p>':''}`
 }
@@ -47,7 +99,7 @@ export function dayPanel(s:State,d:string,today:string,focus:string) {
     ${button('date','Open checklist','calendar',`data-date="${d}"`,'outline wide')}`
 }
 export function taskMenu(s:State,i:Item,d:string) {
-  const list=checklist(s,d), idx=list.findIndex(a=>a.id===i.id)
+  const list=checklist(s,d).filter(row=>!!row.favorite===!!i.favorite), idx=list.findIndex(a=>a.id===i.id)
   return heading(e(i.title))+`<p>${formatDay(d)}</p><div class="stack">
     ${button('move-up','Move up','up',idx===0?'disabled':'','outline')}
     ${button('move-down','Move down','down',idx===list.length-1?'disabled':'','outline')}

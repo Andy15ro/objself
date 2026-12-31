@@ -1,7 +1,7 @@
-import { escape as e, icon, ib, button, yearSelect, idAttr, count, heading } from './ui.ts'
+import { escape as e, icon, ib, button, yearSelect, idAttr, count, heading, option, $ } from './ui.ts'
 import { sequence, first, last } from './dates.ts'
-import { active, bySlot, slots, getItem } from './model.ts'
-import type { State, Item, Kind } from './model.ts'
+import { active, bySlot, slots, getItem, timingValid } from './model.ts'
+import type { State, Item, Kind, Timing } from './model.ts'
 
 export type Editor={kind:Kind,slot:number,parent:string,id?:string,thenSlot?:number}
 export type PlanView={ year:number, step:number, goal:string, action:string, block:number, editor?:Editor }
@@ -94,6 +94,48 @@ export function quickActions(item:Item) {
     ${button('routine','Set a routine','loop',idAttr(item.id),'outline')}
     ${button('track','Create tracker','bars',idAttr(item.id),'outline')}</div>`
 }
+function activityFields(item?:Item) {
+  const timing=item?.timing
+  const range=timing && 'start' in timing ? timing : undefined
+  const minutes=timing && 'minutes' in timing ? timing.minutes : undefined
+  return `<div class="activity-fields">
+    <div class="row spread">
+      <label for="timeMode">Time</label>
+      <label class="pin-field"><input name="favorite" type="checkbox" ${item?.favorite?'checked':''}>
+        ${icon('star',18)} Favorite</label>
+    </div>
+    <select name="timeMode" id="timeMode">
+      ${option('none','No time set',!timing)}${option('range','Time range',!!range)}${option('duration','Duration',!!minutes)}
+    </select>
+    <fieldset class="time-fields" data-timing="range" ${range?'':'hidden disabled'}>
+      <label>Start<input name="fromTime" type="time" required value="${range?.start||''}"></label>
+      <label>End<input name="toTime" type="time" required value="${range?.end||''}"></label>
+    </fieldset>
+    <fieldset class="time-fields" data-timing="duration" ${minutes?'':'hidden disabled'}>
+      <label>Minutes<input name="minutes" type="number" inputmode="numeric" min="1" max="1440" step="1" required placeholder="e.g. 45" value="${minutes||''}"></label>
+    </fieldset>
+    <p class="time-help" aria-live="polite">Applies to every scheduled day.</p>
+  </div>`
+}
+// null means the time is incomplete. Keep the last valid time in storage
+// while the editor is open. An explicit "No time set" clears it.
+export function readTiming(form:HTMLFormElement):Timing|null|undefined {
+  const mode=$<HTMLSelectElement>('select[name=timeMode]',form)?.value
+  if(!mode) return
+  for(const field of form.querySelectorAll<HTMLFieldSetElement>('[data-timing]')) {
+    field.hidden=field.disabled=field.dataset.timing!==mode
+  }
+  const from=$<HTMLInputElement>('[name=fromTime]',form)
+  const to=$<HTMLInputElement>('[name=toTime]',form)
+  const minutes=$<HTMLInputElement>('[name=minutes]',form)
+  const result=mode==='duration'?{minutes:minutes.valueAsNumber}:{start:from.value,end:to.value}
+  const valid=mode==='none' || timingValid(result)
+  const error=mode==='duration'?'Enter 1 to 1440 whole minutes.':'Choose an end time after the start on the same day.'
+  to.setCustomValidity(!valid && mode==='range'?error:'')
+  $('.time-help',form).textContent=valid?'Applies to every scheduled day.':error
+  $('.time-help',form).classList.toggle('invalid',!valid)
+  return mode==='none'?undefined:valid?result:null
+}
 export function editor(s:State,ed:Editor,year:number) {
   const item=getItem(s,ed.id||'')
   const parent=getItem(s,ed.parent)
@@ -105,6 +147,7 @@ export function editor(s:State,ed:Editor,year:number) {
     ${item?.archived?'<p>Archived · Past records are preserved.</p>':''}
     <form id="edit">
       <label>Title<input id="editTitle" name="title" maxlength="120" required autocomplete="off" placeholder="${root?'Your main ambition':ed.kind==='goal'?'e.g. Get stronger':'e.g. Gym'}" value="${e(item?.title||'')}"></label>
+      ${root?'':activityFields(item)}
       <label>${root?'Motivation':'Notes'}<textarea name="notes" rows="2" placeholder="${root?'Why does this matter?':'Add notes or steps…'}">${e(item?.notes||'')}</textarea></label>
       <div class="row field-row"><label>Target date<input name="target" type="date" min="${first(year)}" max="${last(year)}" value="${item?.target||''}"></label></div>
       <label>${root?'Definition of success':'What counts as done?'}<textarea name="success" rows="2" placeholder="Describe the outcome…">${e(item?.success||'')}</textarea></label>

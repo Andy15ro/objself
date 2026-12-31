@@ -50,6 +50,8 @@ test('PC → phone → PC sync, persistent reload, separate account',async t=>{
   const pc=new Cloud(), phone=new Cloud()
   await pc.read()
   const initial=plan()
+  initial.items[0].favorite=true
+  initial.items[0].timing={start:'16:00',end:'17:10'}
   await pc.write(initial)
   const loaded=await phone.read()
   assert.deepEqual(initial,loaded)
@@ -59,6 +61,8 @@ test('PC → phone → PC sync, persistent reload, separate account',async t=>{
   assert.equal(await pc.poll(()=>false),undefined)
   const updated=await pc.poll(()=>true)
   assert(checked(updated,id,'2026-05-01'))
+  assert.equal(updated.items[0].favorite,true)
+  assert.equal(updated.items[0].timing.end,'17:10')
   assert.equal(await pc.poll(()=>true),undefined)
   assert.deepEqual(await new Cloud().read(),updated)
   f.account('b')

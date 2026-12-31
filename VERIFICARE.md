@@ -1,5 +1,11 @@
 # Raport de verificare Objself
 
+## Panou săptămânal, favorite și timp
+
+Au trecut 13 teste Node, compilarea pentru Netlify și suita în Brave cu IndexedDB izolat. Am verificat săptămâna de luni până duminică la trecerea dintre ani, excluderea activităților bifate și omise, revenirea după debifare, prioritatea favoritelor și ordonarea manuală. Am testat intervale de timp valide și invalide, durate, compatibilitatea cu copiile vechi și păstrarea câmpurilor noi în testul de sincronizare simulat.
+
+La 360 px am verificat că panoul și editorul încap în pagină, că funcționează steaua și că adăugarea pornește de la data aleasă. Aceste verificări au folosit date de test și nu au modificat contul online.
+
 ## Extensia pentru sincronizare
 
 Au trecut cele 10 teste rulate cu `npm.cmd test`. Patru dintre ele folosesc două instanțe ale clientului și handlerul HTTP real cu un înlocuitor în memorie pentru Netlify Blobs. Acoperă citirea și scrierea între două dispozitive simulate, separarea conturilor, cererile neautentificate, originea incorectă, concurența, recuperarea ciornelor și copiile de siguranță. Serverul de pe portul 5173 continuă să servească versiunea locală. Conectarea reală la Netlify și testul între două dispozitive fizice rămân de verificat după publicare.
