@@ -10,9 +10,11 @@ import type { PlanView, Editor } from './plan.ts'
 import { todayPage, dayPanel, taskMenu, scheduleForm, readRule, updateSchedule } from './day.ts'
 import type { ScheduleView } from './day.ts'
 import { progress, trackerForm, trackerMenu, manageTrackers, updateTracker, trackers } from './progress.ts'
+import { weekActPage, weekForm, updateWeekForm, dayBreakdown, blockTitle } from './weekact.ts'
 
-type Page = 'plan'|'today'|'progress'
-const pages:Record<Page,string>={today:'Today',plan:'Year plan',progress:'Progress'}
+type Page = 'plan'|'today'|'weekact'|'progress'
+const pages:Record<Page,string>={today:'Today',weekact:'Week-act',plan:'Year plan',progress:'Progress'}
+const pageIcons:Record<Page,string>={today:'calendar',weekact:'donut',plan:'grid',progress:'bars'}
 const app=$('#app')
 const sheet=$<HTMLDialogElement>('#sheet')
 const mobile=matchMedia('(max-width: 760px)')
@@ -62,10 +64,11 @@ function updateStatus() {
 }
 function render() {
   const s=state()
-  const nav=(Object.keys(pages) as Page[]).map(p=>`<button data-act="nav" data-page="${p}" ${p===page?'aria-current="page"':''}>${icon(p==='plan'?'grid':p==='today'?'calendar':'bars',21)}${pages[p]}</button>`).join('')
+  const nav=(Object.keys(pages) as Page[]).map(p=>`<button data-act="nav" data-page="${p}" ${p===page?'aria-current="page"':''}>${icon(pageIcons[p],21)}${pages[p]}</button>`).join('')
   document.title=(page==='today' && weekly?'Week':pages[page])+' · Objself'
   const oldWidth=$<HTMLElement>('.bar i')?.style.width
-  const screen=page==='plan'?plan(s,pv):page==='today'?todayPage(s,day,today,weekly):progress(s,gv,today)
+  const screen=page==='plan'?plan(s,pv):page==='today'?todayPage(s,day,today,weekly):
+    page==='weekact'?weekActPage(s):progress(s,gv,today)
   app.innerHTML=`<div class="rail">${brand}<nav aria-label="Main">${nav}</nav>
     <div class="rail-foot">${button('settings','Settings','gear','','plain')}
     <div>${icon(cloud?'check':'device',16)}<span class="local-state" role="status">${syncText()}</span></div></div></div>
@@ -311,7 +314,7 @@ function previewRestore(data:State,description:string) {
   restore=data
   modal(heading('Restore backup?')+`<div class="stack"><p>${e(description)}</p><div class="hint">
     <strong>${data.plans.map(p=>p.year).sort().join(', ') || 'No year plans'}</strong>
-    ${count(data.items.length,'item')} · ${count(data.trackers.length,'tracker')} · ${count(data.completions.length,'completion')}</div>
+    ${count(data.items.length,'item')} · ${count(data.trackers.length,'tracker')} · ${count(data.completions.length,'completion')} · ${count(data.weekAct.length,'Week-act block')}</div>
     <p>This will replace all existing plans and ${count(state().completions.length,'completion')} ${cloud?'on all devices using this account. A recovery copy will be saved.':'on this device. This cannot be undone.'}</p>
     ${button('restore','Replace all data','','','primary destructive')}${button('close','Cancel','','','outline')}</div>`)
 }
@@ -327,6 +330,32 @@ function action(btn:HTMLElement) {
     case 'nav':
       if(btn.dataset.page==='today') {day=today;weekly=false}
       navigate(btn.dataset.page as Page); break
+    case 'wa-details':modal(dayBreakdown(s,Number(btn.dataset.day)));break
+    case 'wa-plan':case 'wa-add':case 'wa-edit':{
+      const current=s.weekAct.find(b=>b.id===id)
+      modal(weekForm(s,Number(btn.dataset.day||0),current,act==='wa-plan'),true)
+      updateWeekForm(s,$<HTMLFormElement>('#week-form'))
+      break
+    }
+    case 'wa-every':case 'wa-work':case 'wa-color':{
+      const form=$<HTMLFormElement>('#week-form')
+      if(act==='wa-color') $<HTMLInputElement>('[name=color]',form).value=btn.dataset.color!
+      else for(const day of $$<HTMLInputElement>('[name=days]',form))
+        day.checked=act==='wa-every'||Number(day.value)<5
+      updateWeekForm(s,form)
+      break
+    }
+    case 'wa-remove':{
+      const current=s.weekAct.find(b=>b.id===id)!
+      const question=`Remove “${blockTitle(s,current)}” from all its selected days? Your year plan and checklist will stay the same.`
+      modal(heading('Remove from Week-act?')+`<div class="stack"><p>${e(question)}</p>
+        ${button('wa-confirm','Remove','','data-id="'+id+'"','primary destructive')}
+        ${button('wa-edit','Cancel','','data-id="'+id+'"','outline')}</div>`)
+      break
+    }
+    case 'wa-confirm':
+      change(d=>d.weekAct=d.weekAct.filter(b=>b.id!==id))
+      close();render();message('Removed from Week-act');break
     case 'day-view':case 'week-view':
       goDate(day,act==='week-view')
       $(`[data-act="${act}"]`)?.focus({preventScroll:true})
@@ -451,12 +480,23 @@ document.addEventListener('submit',ev=>{
     else { close();render() }
   }
   if(form.id==='schedule') saveSchedule()
+  if(form.id==='week-form') {
+    const block=updateWeekForm(state(),form)
+    if(!block) return
+    change(s=>{
+      const index=s.weekAct.findIndex(b=>b.id===block.id)
+      if(index<0) s.weekAct.push(block)
+      else s.weekAct[index]=block
+    })
+    close();render();message('Week-act updated')
+  }
   if(form.id==='tracker') saveTracker(form)
 })
 document.addEventListener('input',ev=>{
   const field=ev.target as HTMLInputElement
   const f=field.form
   if(!f) return
+  if(f.id==='week-form') updateWeekForm(state(),f,field.name)
   if(f.id==='edit'||f.id==='guide') saveEditor(f)
   if(f.id==='tracker') {
     if(field.id==='link') $<HTMLInputElement>('[name=title]',f).value=getItem(state(),field.value).title

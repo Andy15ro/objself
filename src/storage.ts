@@ -28,7 +28,10 @@ export async function connect():Promise<Repository> {
       const rev=table.get('revision')
       tx.oncomplete=()=>{
         revision=rev.result || 0
-        resolve(revision ? Object.fromEntries(rows.map(([k,r])=>[k,r.result])) as State : blank())
+        const value=revision ? Object.fromEntries(rows.map(([k,r])=>[k,r.result])) as State : blank()
+        // Existing databases have no row for the undated week yet.
+        value.weekAct??=[]
+        resolve(value)
       }
       tx.onabort=()=>reject(tx.error)
     }),

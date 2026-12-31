@@ -1,5 +1,7 @@
 import { first, last, shift, weekday, validDay, yearOf, localDay, sequence } from './dates.ts'
 import type { Day } from './dates.ts'
+import { weekBudget } from './budget.ts'
+import type { WeekBlock } from './budget.ts'
 
 export type Kind = 'ambition'|'goal'|'action'
 export type Timing = {start:string,end:string} | {minutes:number}
@@ -14,14 +16,14 @@ export type Tracker = {id:string, item:string, title:string, color:string, hidde
 export type State = {
   plans: {year:number}[], items:Item[], rules:Rule[], skips:Mark[],
   completions:Mark[], orders:{date:Day, ids:string[]}[], trackers:Tracker[],
-  preferences:{visited:boolean, lastYear:number}
+  weekAct:WeekBlock[], preferences:{visited:boolean, lastYear:number}
 }
 export const slots = [0,1,2,3,5,6,7,8]
 export const allDays = sequence(7)
 export const uid = () => crypto.randomUUID() as string
 export const blank = ():State => ({
   plans:[], items:[], rules:[], skips:[], completions:[], orders:[], trackers:[],
-  preferences:{visited:false,lastYear:yearOf(localDay())+1}
+  weekAct:[], preferences:{visited:false,lastYear:yearOf(localDay())+1}
 })
 export const getItem = (s:State,id:string) => s.items.find(i=>i.id===id)!
 export const active = (s:State,y:number) => s.items.filter(i=>i.year===y && !i.archived)
@@ -83,14 +85,15 @@ export function weeklyAgenda(s:State,day:Day) {
     return {date,planned:planned.length,remaining:planned.filter(i=>!checked(s,i.id,date))}
   })
 }
-export function timingValid(t:unknown):t is Timing {
+export function timingValid(t:unknown,overnight=false):t is Timing {
   if(!t || typeof t!=='object' || Array.isArray(t)) return false
   const keys=Object.keys(t).sort().join()
   if(keys==='minutes' && 'minutes' in t) {
     return typeof t.minutes==='number' && Number.isInteger(t.minutes) && t.minutes>=1 && t.minutes<=1440
   }
   const clock=(v:unknown):v is string=>typeof v==='string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v)
-  return keys==='end,start' && 'start' in t && 'end' in t && clock(t.start) && clock(t.end) && t.start<t.end
+  return keys==='end,start' && 'start' in t && 'end' in t && clock(t.start) && clock(t.end)
+    && (overnight?t.start!==t.end:t.start<t.end)
 }
 export function timeLabel(t?:Timing) {
   if(!t) return ''
@@ -168,6 +171,7 @@ export function parseBackup(raw:string):State {
   obj(root,'format version data')
   check(root.format==='Objself' && root.version===1)
   const s:State=root.data
+  if(s && s.weekAct===undefined) s.weekAct=[]
   obj(s,Object.keys(blank()).join(' '))
   obj(s.preferences,'visited lastYear')
   check(typeof s.preferences.visited==='boolean' && year(s.preferences.lastYear))
@@ -228,5 +232,16 @@ export function parseBackup(raw:string):State {
     check(id(t.id) && typeof t.hidden==='boolean' && typeof t.color==='string' && /^#[\da-f]{6}$/i.test(t.color))
   }
   unique(s.trackers.map(t=>t.id))
+  for(const b of s.weekAct) {
+    obj(b,'id item title days timing color')
+    check(id(b.id) && typeof b.color==='string' && /^#[\da-f]{6}$/i.test(b.color))
+    if(b.item==='') title(b.title)
+    else {check(id(b.item) && b.title==='');linked(b.item)}
+    check(Array.isArray(b.days) && b.days.length>0 && b.days.length<=7 && b.days.every(d=>allDays.includes(d)))
+    unique(b.days)
+    check(timingValid(b.timing,true))
+  }
+  unique(s.weekAct.map(b=>b.id))
+  check(!weekBudget(s.weekAct).issue)
   return s
 }

@@ -72,6 +72,41 @@ test('PC → phone → PC sync, persistent reload, separate account',async t=>{
   f.account('a')
   assert.deepEqual(await new Cloud().read(),updated)
 })
+test('autosaved duration digits settle at 60 and 30 minutes on a second device',async t=>{
+  fixture(t)
+  const pc=new Cloud()
+  await pc.read()
+  const initial=plan()
+  const goal=initial.items[0]
+  for(const [slot,title] of ['Warm up','Practice'].entries())
+    addItem(initial,2026,'action',slot,title,goal.id)
+  const session=new Workspace(pc,initial)
+  for(const [index,minutes] of [[1,6],[1,60],[2,3],[2,30]])
+    session.change(s=>s.items[index].timing={minutes})
+  while(session.pending) await new Promise(resolve=>setImmediate(resolve))
+  assert.equal(session.failure,'')
+  const phone=await new Cloud().read()
+  assert.deepEqual(phone.items.slice(1).map(item=>item.timing),[{minutes:60},{minutes:30}])
+})
+test('Week-act syncs independently between devices including an overnight activity',async t=>{
+  fixture(t)
+  const pc=new Cloud(),phone=new Cloud()
+  await pc.read()
+  const s=plan(), original=structuredClone(s)
+  s.weekAct=[
+    {id:'sleep',title:'Sleep',item:'',timing:{start:'22:15',end:'06:10'},color:'#5799cc',days:allDays},
+    {id:'gym',title:'',item:s.items[0].id,timing:{minutes:60},color:'#123abd',days:[0,3]}
+  ]
+  await pc.write(s)
+  const loaded=await phone.read()
+  assert.deepEqual(loaded,s)
+  loaded.weekAct[0].timing.end='07:10'
+  loaded.weekAct.pop()
+  await phone.write(loaded)
+  const updated=await pc.poll(()=>true)
+  assert.deepEqual(updated,loaded)
+  assert.deepEqual({...updated,weekAct:[]},original)
+})
 test('concurrent creates and edits have only one winner, losing draft can be recovered',async t=>{
   const f=fixture(t)
   const pc=new Cloud(),phone=new Cloud()

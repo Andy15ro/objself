@@ -112,9 +112,9 @@ function activityFields(item?:Item) {
       <label>End<input name="toTime" type="time" required value="${range?.end||''}"></label>
     </fieldset>
     <fieldset class="time-fields" data-timing="duration" ${minutes?'':'hidden disabled'}>
-      <label>Minutes<input name="minutes" type="number" inputmode="numeric" min="1" max="1440" step="1" required placeholder="e.g. 45" value="${minutes||''}"></label>
+      <label>Minutes<input name="minutes" type="text" inputmode="numeric" autocomplete="off" required placeholder="e.g. 45" value="${minutes||''}" aria-describedby="time-help"></label>
     </fieldset>
-    <p class="time-help" aria-live="polite">Applies to every scheduled day.</p>
+    <p id="time-help" class="time-help" aria-live="polite">Applies to every scheduled day.</p>
   </div>`
 }
 // null means the time is incomplete. Keep the last valid time in storage
@@ -128,9 +128,13 @@ export function readTiming(form:HTMLFormElement):Timing|null|undefined {
   const from=$<HTMLInputElement>('[name=fromTime]',form)
   const to=$<HTMLInputElement>('[name=toTime]',form)
   const minutes=$<HTMLInputElement>('[name=minutes]',form)
-  const result=mode==='duration'?{minutes:minutes.valueAsNumber}:{start:from.value,end:to.value}
+  // Keep the numeric keypad without a spinbutton that can autosave wheel steps.
+  const result=mode==='duration'
+    ? {minutes:/^[0-9]+$/.test(minutes.value)?Number(minutes.value):NaN}
+    : {start:from.value,end:to.value}
   const valid=mode==='none' || timingValid(result)
   const error=mode==='duration'?'Enter 1 to 1440 whole minutes.':'Choose an end time after the start on the same day.'
+  minutes.setCustomValidity(!valid && mode==='duration'?error:'')
   to.setCustomValidity(!valid && mode==='range'?error:'')
   $('.time-help',form).textContent=valid?'Applies to every scheduled day.':error
   $('.time-help',form).classList.toggle('invalid',!valid)
