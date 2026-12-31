@@ -1,0 +1,30 @@
+# Raport de verificare Objself
+
+## Extensia pentru sincronizare
+
+Au trecut cele 10 teste rulate cu `npm.cmd test`. Patru dintre ele folosesc două instanțe ale clientului și handlerul HTTP real cu un înlocuitor în memorie pentru Netlify Blobs. Acoperă citirea și scrierea între două dispozitive simulate, separarea conturilor, cererile neautentificate, originea incorectă, concurența, recuperarea ciornelor și copiile de siguranță. Serverul de pe portul 5173 continuă să servească versiunea locală. Conectarea reală la Netlify și testul între două dispozitive fizice rămân de verificat după publicare.
+
+## Versiunea locală inițială
+
+Verificat pe Windows, cu Node.js 22.14.0 și Brave, la 31 decembrie 2026.
+
+- **Build și server local** — conversia TypeScript și încărcarea fișierelor HTML, CSS și JavaScript au reușit. Serverul normal nu expune pagina de teste.
+- **Teste Node** — 6 din 6 au trecut. Au inclus 29 februarie, alinierea anilor 1999–2040, trecerea dintre ani, rutina de luni, omiterea și reprogramarea, schimbarea rutinei, arhivarea, păstrarea istoricului, validarea JSON și recuperarea după o scriere eșuată simulată.
+- **Suită în Brave** — PASS pe un spațiu IndexedDB separat, pornit gol. Am verificat selecția implicită 2027, ghidul și grila de 81 de celule, apoi am folosit 30 decembrie 2026 pentru cele trei activități.
+
+| Pas | Progres | General | Gym | Read |
+| --- | --- | --- | --- | --- |
+| Inițial | 0/3 | Neutru | Neutru | Neutru |
+| Bifat Gym | 1/3 | Mentă | Albastru | Neutru |
+| Bifat Read | 2/3 | Verde deschis | Albastru | Mov |
+| Bifat Practice English | 3/3 | Verde mediu | Albastru | Mov |
+| Debifat Gym | 2/3 | Verde deschis | Neutru | Mov |
+| Reîncărcare | 2/3 | Verde deschis | Neutru | Mov |
+
+Suita a verificat codurile de culoare, evitarea duplicatelor, redenumirea, bifările rapide, ordonarea listei, completarea retroactivă a unui tracker, editarea culorii, reordonarea, ascunderea și eliminarea trackerelor, copierea planului, data sugerată și blocarea bifelor viitoare.
+
+La o lățime de 360 px, am verificat blocul central, vederea completă, panoul pe toată înălțimea, încadrarea paginii, sincronizarea derulării celor trei calendare și lista textuală de date.
+
+## Limitele verificării
+
+Testarea mobilă a folosit o fereastră de 360 px în Brave pe desktop. Nu am testat dispozitive fizice, Safari, Firefox sau un cititor de ecran. Am verificat în cod serializarea și validarea copiilor JSON, fără un transfer manual de fișier între dispozitive. Build-ul Node elimină tipurile. Compilatorul TypeScript nu a fost disponibil pentru analiza statică separată.

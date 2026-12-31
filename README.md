@@ -1,0 +1,61 @@
+# Objself
+
+Planificator personal în TypeScript, cu interfață în engleză. O bifă în lista zilei actualizează totalul general și toate calendarele legate de acel obiectiv sau de acea acțiune.
+
+## Sincronizare între telefon și PC
+
+Versiunea online folosește autentificarea Netlify, două funcții pe server și un spațiu Netlify Blobs separat pe fiecare cont. Serverul local de mai jos păstrează accesul la datele din browserul inițial.
+
+1. Pentru prima publicare, conectează-te cu contul tău la [Netlify](https://app.netlify.com/login) și încarcă `Objself-Online.zip` în [Netlify Drop](https://app.netlify.com/drop). Folosește arhiva cu sursele complete. Alternativ, poți importa un depozit GitHub privat cu proiectul în [Netlify](https://app.netlify.com/start). Configurarea din `netlify.toml` folosește Node 22 și `node scripts/build.mjs --cloud`.
+2. Selectează proiectul personal și setează [Project visibility](https://docs.netlify.com/manage/security/secure-access-to-sites/project-visibility/) pe **Private** pentru producție și previzualizări. Dacă folosești autentificarea pe rută, pagina de intrare poate fi vizibilă public. API-ul verifică identitatea furnizată de platformă la fiecare cerere.
+3. Deschide aceeași adresă HTTPS de producție pe PC și telefon. Autentifică-te cu același cont Netlify pe ambele. Verifică mesajul **Synced to account** după ce modifici planul.
+4. Dacă ai completat deja planul local, pe PC deschide [aplicația inițială](http://127.0.0.1:5173) în același profil de browser. Alege **Settings → Download JSON backup**, apoi în site-ul online alege **Settings → Restore from backup**. Verifică anii și totalurile înainte de confirmare. Restaurarea înlocuiește datele online ale contului. Copia locală rămâne intactă.
+
+La revenirea în pagină sau la fiecare 15 secunde cât pagina este activă, aplicația verifică dacă s-a schimbat versiunea de pe server. Închide editorul sau fereastra de dialog pentru a permite actualizarea automată. Poți alege și **Settings → Sync now**. O conexiune la internet este necesară pentru sincronizare. Dacă salvezi simultan de pe două dispozitive, versiunea mai veche este refuzată. Descarcă modificările nesalvate, încarcă versiunea recentă și reaplică modificarea dorită.
+
+**Settings → Recovery copies** arată copiile generate la prima schimbare din fiecare zi UTC, în șapte poziții pentru zilele săptămânii, și ultima versiune de dinaintea unei restaurări. Un dispozitiv care permite stocarea locală poate păstra și ciornele întrerupte. Pentru o copie independentă, descarcă regulat fișierul JSON. Pentru actualizări publică în același proiect Netlify. Un proiect nou are propriul spațiu de stocare.
+
+## Codul pentru găzduire
+
+`netlify/functions/` gestionează [autentificarea](https://docs.netlify.com/manage/security/secure-access-to-sites/team-login-for-routes/) și accesul la [Netlify Blobs](https://docs.netlify.com/build/data-and-storage/netlify-blobs/). `server/workspace.mjs` validează datele și versiunile înainte de salvare. `src/cloud.ts` gestionează citirea contului, sincronizarea și ciornele. Modulele Netlify din `package.json` sunt necesare numai la găzduire. Fișierul JSON pentru sincronizare poate avea cel mult 1,8 MB după împachetarea cererii.
+
+## Pornire pe Windows
+
+Ai nevoie de Node.js 22.13+ și un browser modern cu IndexedDB. Proiectul nu are dependențe de instalat.
+
+Din PowerShell, în dosarul proiectului, rulează
+
+```powershell
+node scripts/serve.mjs
+```
+
+Deschide [Objself](http://127.0.0.1:5173) și păstrează terminalul deschis. Poți folosi și `npm.cmd start`. Oprești serverul cu Ctrl+C. Dacă Node afișează un avertisment despre `stripTypeScriptTypes`, acesta vine de la conversia TypeScript inclusă în Node 22.
+
+## Prima utilizare
+
+1. **Year plan** se deschide pe anul următor. Selectează anul curent dacă vrei să bifezi o activitate astăzi. Scrie ambiția, un obiectiv și o acțiune sau alege **Skip for now**.
+2. Selectează un obiectiv sau o acțiune. Folosește **Add to a day**, **Set a routine** sau **Create tracker**. Obiectivele și acțiunile se programează independent.
+3. **Today** afișează ziua locală la vizitele următoare. Alege data din antet, apoi **Choose from plan**. Meniul unei activități permite schimbarea ordinii, omiterea zilei sau ajustarea rutinei.
+4. **Progress** arată totalurile și calendarele personale. Deschide o dată pentru detalii și corecturi. Grilele acceptă tastele săgeți și Enter. **Date list** arată valorile lunii în text.
+5. În **Year plan**, meniul cu trei puncte deschide instrucțiunile, arhiva și copierea planului. Copierea păstrează structura și notițele. Datele țintă, programările, calendarele și istoricul rămân în anul inițial. Destinația trebuie să fie liberă.
+
+## Păstrarea datelor în versiunea locală
+
+Datele rămân în IndexedDB în profilul de browser folosit, la adresa exactă a aplicației. Folosește aceeași adresă și același port la fiecare pornire. Schimbarea browserului, a portului sau a adresei între `localhost` și `127.0.0.1` deschide alt spațiu. Evită ferestrele private pentru utilizarea zilnică.
+
+În **Settings**, descarcă periodic o copie JSON. Restaurarea validează fișierul, afișează anii și totalurile, apoi cere confirmarea înainte de a înlocui datele. Folosește o singură filă pentru editare. Dacă altă filă a salvat între timp, aplicația protejează versiunea salvată și cere reîncărcarea.
+
+## Dezvoltare și teste
+
+| Comandă | Rezultat |
+| --- | --- |
+| `npm.cmd run dev` | Reconstruiește aplicația la reîncărcarea paginii |
+| `npm.cmd run build` | Generează fișierele statice în `dist/` |
+| `npm.cmd test` | Rulează testele de logică și salvare cu Node |
+| `npm.cmd run test:browser` | Pornește un server separat. Deschide linkul afișat cu `/test.html` și așteaptă mesajul PASS. Oprește-l cu Ctrl+C |
+
+Testele din browser folosesc o bază izolată și un port temporar. Exemplul din teste nu este inclus în aplicația normală.
+
+În `src/`, fișierul `model.ts` conține regulile de programare și validarea copiilor, `dates.ts` face aritmetica datelor, iar `storage.ts` coordonează scrierile atomice. Modulul `app.ts` conectează ecranele `plan.ts`, `day.ts` și `progress.ts`. Sursele folosesc sintaxă TypeScript care se poate elimina direct prin Node. Pentru verificarea statică a tipurilor, se poate rula separat `tsc --noEmit` dacă există un compilator TypeScript instalat.
+
+[Raport de verificare](VERIFICARE.md)

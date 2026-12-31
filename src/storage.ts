@@ -1,0 +1,105 @@
+import { blank } from './model.ts'
+import type { State } from './model.ts'
+
+const keys = Object.keys(blank()) as (keyof State)[]
+export interface Repository {
+  read(): Promise<State>
+  write(value: State): Promise<void>
+  stage?(value: State, restore:boolean):void
+  discard?():void
+}
+
+// One transaction for all collections, with an optimistic revision check
+// so an older browser tab can't silently overwrite another tab's changes.
+export async function connect():Promise<Repository> {
+  const db = await new Promise<IDBDatabase>((resolve,reject)=>{
+    const req=indexedDB.open('objself',1)
+    req.onupgradeneeded=()=>req.result.createObjectStore('workspace')
+    req.onerror=()=>reject(req.error)
+    req.onsuccess=()=>resolve(req.result)
+  })
+  let revision=0
+  db.onversionchange=()=>db.close()
+  return {
+    read:()=>new Promise((resolve,reject)=>{
+      const tx=db.transaction('workspace','readonly')
+      const table=tx.objectStore('workspace')
+      const rows=keys.map(key=>[key,table.get(key)] as const)
+      const rev=table.get('revision')
+      tx.oncomplete=()=>{
+        revision=rev.result || 0
+        resolve(revision ? Object.fromEntries(rows.map(([k,r])=>[k,r.result])) as State : blank())
+      }
+      tx.onabort=()=>reject(tx.error)
+    }),
+    write:(state)=>new Promise((resolve,reject)=>{
+      const tx=db.transaction('workspace','readwrite')
+      const table=tx.objectStore('workspace')
+      const rev=table.get('revision')
+      rev.onsuccess=()=>{
+        if ((rev.result || 0)!==revision) {
+          reject(Error('Another tab saved changes. Reload to see them.'))
+          tx.abort()
+          return
+        }
+        for(const key of keys) table.put(state[key],key)
+        table.put(revision+1,'revision')
+      }
+      tx.oncomplete=()=>{ revision++; resolve() }
+      tx.onabort=()=>reject(tx.error || Error('Write interrupted'))
+    })
+  }
+}
+
+// Only one write in flight. Consecutive edits coalesce in the next snapshot.
+// A failure rolls *all* views back to the last commit and keeps the latest
+// requested snapshot available until retry or dismissal.
+export class Workspace {
+  value:State
+  committed:State
+  pending=false
+  failure=''
+  retryValue?:State
+  repo:Repository
+  onStatus:()=>void = ()=>{}
+  constructor(repo:Repository,initial:State) {
+    this.repo=repo
+    this.value=this.committed=initial
+  }
+  change(fn:(draft:State)=>void) {
+    if(this.failure) return
+    const draft=structuredClone(this.value)
+    fn(draft)
+    this.replace(draft)
+  }
+  replace(value:State,restore=false) {
+    this.repo.stage?.(value,restore)
+    this.value=value
+    if(!this.pending) void this.flush()
+  }
+  async flush() {
+    this.pending=true
+    this.onStatus()
+    try {
+      while(this.committed!==this.value) {
+        const snapshot=this.value
+        await this.repo.write(snapshot)
+        this.committed=snapshot
+      }
+    } catch (e) {
+      this.failure=e instanceof Error ? e.message : 'Storage unavailable.'
+      this.retryValue=this.value
+      this.value=this.committed
+    } finally {
+      this.pending=false
+      this.onStatus()
+    }
+  }
+  recover(retry:boolean) {
+    const draft=this.retryValue
+    this.failure=''
+    this.retryValue=undefined
+    if(retry && draft) this.replace(draft)
+    else this.repo.discard?.()
+  }
+}

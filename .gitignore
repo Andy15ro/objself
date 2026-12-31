@@ -1,0 +1,14 @@
+dist/
+node_modules/
+.npm-cache/
+.test-browser*/
+.test-output/
+*.log
+hosted/
+*.tar.gz
+.netlify/
+.local-build/
+.browser-build/
+.env*
+Objself-*.json
+*.zip

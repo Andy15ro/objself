@@ -1,0 +1,8 @@
+{
+  "compilerOptions": {
+    "noEmit": true, "target": "ES2022", "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext", "moduleResolution": "Bundler",
+    "allowImportingTsExtensions": true, "strict": true, "verbatimModuleSyntax": true
+  },
+  "include": ["src/**/*.ts"]
+}

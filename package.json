@@ -1,0 +1,20 @@
+{
+  "name": "objself",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "engines": { "node": ">=22.13" },
+  "dependencies": {
+    "@netlify/access": "latest",
+    "@netlify/blobs": "latest"
+  },
+  "scripts": {
+    "start": "node scripts/serve.mjs",
+    "dev": "node scripts/serve.mjs --dev",
+    "build": "node scripts/build.mjs",
+    "build:cloud": "node scripts/build.mjs --cloud",
+    "pretest": "node scripts/build.mjs",
+    "test": "node --experimental-strip-types --test tests/*.test.mjs",
+    "test:browser": "node tests/browser.mjs"
+  }
+}

@@ -1,0 +1,202 @@
+import { first, last, shift, weekday, validDay, yearOf, localDay, sequence } from './dates.ts'
+import type { Day } from './dates.ts'
+
+export type Kind = 'ambition'|'goal'|'action'
+export type Item = {
+  id:string, year:number, kind:Kind, slot:number, parent:string,
+  title:string, notes:string, success:string, target:Day, archived:Day
+}
+export type Rule = { item:string, start:Day, end:Day, days:number[] }
+export type Mark = {item:string, date:Day}
+export type Tracker = {id:string, item:string, title:string, color:string, hidden:boolean}
+export type State = {
+  plans: {year:number}[], items:Item[], rules:Rule[], skips:Mark[],
+  completions:Mark[], orders:{date:Day, ids:string[]}[], trackers:Tracker[],
+  preferences:{visited:boolean, lastYear:number}
+}
+export const slots = [0,1,2,3,5,6,7,8]
+export const allDays = sequence(7)
+export const uid = () => crypto.randomUUID() as string
+export const blank = ():State => ({
+  plans:[], items:[], rules:[], skips:[], completions:[], orders:[], trackers:[],
+  preferences:{visited:false,lastYear:yearOf(localDay())+1}
+})
+export const getItem = (s:State,id:string) => s.items.find(i=>i.id===id)!
+export const active = (s:State,y:number) => s.items.filter(i=>i.year===y && !i.archived)
+export const bySlot = (a:Item,b:Item) => a.slot-b.slot
+export function position(s:State, year:number, kind:Kind, slot:number, parent='') {
+  return active(s,year).find(i=>i.kind===kind && i.slot===slot && i.parent===parent)
+}
+export function addItem(s:State, year:number, kind:Kind, slot:number, title:string, parent='') {
+  if (!title.trim() || position(s,year,kind,slot,parent)) throw Error('Enter a title in an empty position.')
+  if (!s.plans.some(p=>p.year===year)) s.plans.push({year})
+  s.preferences.lastYear = year
+  const item:Item = {year,kind,slot,parent,title,id:uid(),notes:'',success:'',target:'',archived:''}
+  s.items.push(item)
+  return item
+}
+export function archive(s:State,id:string,today:Day) {
+  for (const i of s.items) {
+    if (!i.archived && (i.id===id || i.parent===id)) i.archived=today
+  }
+}
+export function copyPlan(s:State,year:number) {
+  const source = active(s,year)
+  if (!source.length || s.plans.some(p=>p.year===year+1)) throw Error('Copy requires an empty destination year.')
+  const ids = new Map(source.map(i=>[i.id,uid()]))
+  s.plans.push({year:year+1})
+  for (const item of source) {
+    s.items.push({...item, id:ids.get(item.id)!, parent:ids.get(item.parent) || '',year:year+1,target:''})
+  }
+  s.preferences.lastYear=year+1
+}
+export function matches(rule:Rule,date:Day) {
+  return date>=rule.start && date<=rule.end && rule.days.includes(weekday(date))
+}
+export function preview(rule:Rule) {
+  const result:Day[]=[]
+  for (let d=rule.start; d<=rule.end && result.length<4; d=shift(d,1)) {
+    if (matches(rule,d)) result.push(d)
+  }
+  return result
+}
+const includes = (marks:Mark[],item:string,date:Day) => marks.some(m=>m.item===item && m.date===date)
+export const checked = (s:State,item:string,date:Day) => includes(s.completions,item,date)
+export function scheduled(s:State,item:Item,date:Day) {
+  if (checked(s,item.id,date)) return true
+  return (!item.archived || date<item.archived) && !includes(s.skips,item.id,date) &&
+    s.rules.some(r=>r.item===item.id && matches(r,date))
+}
+export function checklist(s:State,date:Day) {
+  const ids = s.orders.find(o=>o.date===date)?.ids || []
+  const rank = (id:string) => ids.includes(id) ? ids.indexOf(id) : ids.length
+  return s.items.filter(i=>i.year===yearOf(date) && i.kind!=='ambition' && scheduled(s,i,date))
+    .sort((a,b)=>rank(a.id)-rank(b.id))
+}
+export function reorder(s:State,date:Day,id:string,delta:number) {
+  const ids = checklist(s,date).map(i=>i.id)
+  const index = ids.indexOf(id)
+  if (index<0 || !ids[index+delta]) return
+  ids.splice(index,1)
+  ids.splice(index+delta,0,id)
+  s.orders = s.orders.filter(o=>o.date!==date)
+  s.orders.push({date, ids})
+}
+export function skip(s:State,item:string,date:Day) {
+  if (checked(s,item,date)) throw Error('Uncheck the item before skipping it.')
+  if (!includes(s.skips,item,date)) s.skips.push({item,date})
+}
+// Split a routine at the effective date. Keep any recorded days as explicit
+// single dates so even a later correction can be undone.
+export function stopFrom(s:State,item:string,from:Day) {
+  s.rules=s.rules.filter(r=>r.item!==item || r.start<from)
+  for(const r of s.rules) {
+    if(r.item===item && r.end>=from) r.end=shift(from,-1)
+  }
+  s.rules=s.rules.filter(r=>r.item!==item || preview(r).length>0)
+  s.skips=s.skips.filter(m=>m.item!==item || m.date<from)
+  for(const m of s.completions) {
+    if(m.item===item && m.date>=from) s.rules.push({item,start:m.date,end:m.date,days:allDays})
+  }
+}
+export function schedule(s:State,rule:Rule,replaceFrom?:Day) {
+  const target=getItem(s,rule.item)
+  if (!target || target.archived || target.kind==='ambition' ||
+      !validDay(rule.start) || !validDay(rule.end) || yearOf(rule.start)!==target.year ||
+      yearOf(rule.end)!==target.year || !preview(rule).length) throw Error('Choose a valid date in the plan year.')
+  if (replaceFrom) stopFrom(s,rule.item,replaceFrom)
+  s.skips=s.skips.filter(m=>m.item!==rule.item || !matches(rule,m.date))
+  if (rule.start===rule.end && scheduled(s,target,rule.start)) return
+  if (!s.rules.some(r=>r.item===rule.item && r.start===rule.start && r.end===rule.end &&
+    r.days.join()===rule.days.join())) s.rules.push(rule)
+}
+export function toggle(s:State,item:string,date:Day,today:Day) {
+  if (date>today || !scheduled(s,getItem(s,item),date)) return
+  if (checked(s,item,date)) {
+    s.completions=s.completions.filter(m=>m.item!==item || m.date!==date)
+    const target = getItem(s,item)
+    if (target.archived && date>=target.archived) target.archived=shift(date,1)
+  } else s.completions.push({item,date})
+}
+// Derived on demand, never written into a tracker.
+export function totals(s:State) {
+  const result = new Map<Day,Set<string>>()
+  for (const m of s.completions) {
+    if (!result.has(m.date)) result.set(m.date,new Set())
+    result.get(m.date)!.add(m.item)
+  }
+  return result
+}
+
+export const backup = (s:State) => JSON.stringify({format:'Objself',version:1,data:s},null,2)
+export function parseBackup(raw:string):State {
+  const fail = ():never => {throw Error('Invalid Objself backup. No changes were made.')}
+  const check = (v:unknown) => {if(!v) fail()}
+  const obj = (v:unknown,keys:string) => check(v && typeof v==='object' && !Array.isArray(v)
+    && Object.keys(v).sort().join()===keys.split(' ').sort().join())
+  const unique = (values:unknown[]) => check(new Set(values).size===values.length)
+  const year = (y:number) => Number.isInteger(y) && y>=1000 && y<=9999
+  const id = (v:string) => typeof v==='string' && /^[a-zA-Z0-9_-]{1,80}$/.test(v)
+  const title = (v:string) => check(typeof v==='string' && v.trim() && v.length<=120)
+  const root=JSON.parse(raw)
+  obj(root,'format version data')
+  check(root.format==='Objself' && root.version===1)
+  const s:State=root.data
+  obj(s,Object.keys(blank()).join(' '))
+  obj(s.preferences,'visited lastYear')
+  check(typeof s.preferences.visited==='boolean' && year(s.preferences.lastYear))
+  for (const [k,v] of Object.entries(s)) if(k!=='preferences') check(Array.isArray(v))
+  for(const p of s.plans) { obj(p,'year'); check(year(p.year)) }
+  unique(s.plans.map(p=>p.year))
+  const items = new Map(s.items.map(i=>[i.id,i]))
+  check(items.size===s.items.length)
+  const linked = (key:string,day?:string) => {
+    const i=items.get(key)
+    check(i && i.kind!=='ambition' && (day===undefined ||
+      (validDay(day) && day>=first(i.year) && day<=last(i.year))))
+  }
+  for(const i of s.items) {
+    obj(i,'id year kind slot parent title notes success target archived')
+    title(i.title)
+    check(id(i.id) && s.plans.some(p=>p.year===i.year) && ['ambition','goal','action'].includes(i.kind))
+    check(typeof i.notes==='string' && typeof i.success==='string')
+    check((i.target==='' || (validDay(i.target) && yearOf(i.target)===i.year)) &&
+      (i.archived==='' || validDay(i.archived)))
+    check(i.kind==='ambition'?i.slot===4:slots.includes(i.slot))
+    if(i.kind==='action') {
+      const parent=items.get(i.parent)
+      check(parent?.kind==='goal' && parent.year===i.year && (!parent.archived || i.archived))
+    } else check(i.parent==='')
+  }
+  unique(s.items.filter(i=>!i.archived).map(i=>[i.year,i.kind,i.parent,i.slot].join('/')))
+  for(const r of s.rules) {
+    obj(r,'item start end days')
+    linked(r.item,r.start); linked(r.item,r.end)
+    check(r.start<=r.end && Array.isArray(r.days) && r.days.length>0 && r.days.every(d=>allDays.includes(d)))
+    unique(r.days)
+    check(preview(r).length)
+  }
+  for (const marks of [s.skips,s.completions]) {
+    for(const m of marks) {
+      obj(m,'item date'); linked(m.item,m.date)
+    }
+    unique(marks.map(m=>m.item+'/'+m.date))
+  }
+  for(const m of s.completions) {
+    check(!includes(s.skips,m.item,m.date) && s.rules.some(r=>r.item===m.item && matches(r,m.date)))
+  }
+  for(const o of s.orders) {
+    obj(o,'date ids')
+    check(validDay(o.date) && Array.isArray(o.ids))
+    unique(o.ids)
+    o.ids.forEach(key=>linked(key,o.date))
+  }
+  unique(s.orders.map(o=>o.date))
+  for(const t of s.trackers) {
+    obj(t,'id item title color hidden')
+    linked(t.item); title(t.title)
+    check(id(t.id) && typeof t.hidden==='boolean' && typeof t.color==='string' && /^#[\da-f]{6}$/i.test(t.color))
+  }
+  unique(s.trackers.map(t=>t.id))
+  return s
+}

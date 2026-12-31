@@ -1,0 +1,50 @@
+import type { State } from './model.ts'
+import { yearOf, localDay } from './dates.ts'
+
+export const $ = <T extends HTMLElement = HTMLElement>(q:string, root:ParentNode=document) => root.querySelector<T>(q)!
+export const $$ = <T extends HTMLElement = HTMLElement>(q:string, root:ParentNode=document) => Array.from(root.querySelectorAll<T>(q))
+export const escape = (v:string) => v.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;")
+const paths:Record<string,string> = {
+  calendar:'M6 5H18Q21 5 21 8V18Q21 21 18 21H6Q3 21 3 18V8Q3 5 6 5ZM3 10H21M7 3V7M17 3V7M8 15H10V17H8Z',
+  grid:'M4 3H20Q21 3 21 4V20Q21 21 20 21H4Q3 21 3 20V4Q3 3 4 3ZM9 3V21M15 3V21M3 9H21M3 15H21',
+  bars:'M4 20V13M10 20V5M16 20V10M22 20V3',
+  gear:'M9.6 4L10 2H14L14.4 4L17 5.5L19 5L21 8.5L19.5 10V14L21 15.5L19 19L17 18.5L14.4 20L14 22H10L9.6 20L7 18.5L5 19L3 15.5L4.5 14V10L3 8.5L5 5L7 5.5ZM15.5 12A3.5 3.5 0 1 1 8.5 12A3.5 3.5 0 1 1 15.5 12',
+  down:'M6 9L12 15L18 9',up:'M6 15L12 9L18 15',left:'M15 5L8 12L15 19',right:'M9 5L16 12L9 19',
+  arrow:'M4 12H20M13 5L20 12L13 19', plus:'M5 12H19M12 5V19',close:'M5 5L19 19M5 19L19 5',
+  check:'M4 12L9.5 17.5L20 6.5',more:'M5 11.6a.6.6 0 1 0 0 .8a.6.6 0 1 0 0-.8M12 11.6a.6.6 0 1 0 0 .8a.6.6 0 1 0 0-.8M19 11.6a.6.6 0 1 0 0 .8a.6.6 0 1 0 0-.8',
+  copy:'M14 8H10Q8 8 8 10V19Q8 21 10 21H19Q21 21 21 19V10Q21 8 19 8ZM15 5Q15 3 13 3H5Q3 3 3 5V13Q3 15 5 15',
+  target:'M21 12A9 9 0 1 1 12 3M17 12A5 5 0 1 1 12 7M12 12L21 3M17 7V3L20 1V4H23L21 7Z',
+  flag:'M5 21V4C10 0 14 8 20 4V14C14 18 10 10 5 14',
+  help:'M22 12A10 10 0 1 1 2 12A10 10 0 1 1 22 12M9 9A3 3 0 1 1 13 12Q12 12.5 12 14M12 17V17.2',
+  archive:'M3 4H21V8H3ZM5 8V20H19V8M10 12H14',
+  loop:'M3 11V9Q3 6 6 6H21L17 2M21 13V15Q21 18 18 18H3L7 22',
+  search:'M17 10A7 7 0 1 1 3 10A7 7 0 1 1 17 10M15 15L21 21',
+  list:'M4 6H5M4 12H5M4 18H5M9 6H21M9 12H21M9 18H21',
+  eye:'M2 12Q12 -3 22 12Q12 27 2 12ZM15 12A3 3 0 1 1 9 12A3 3 0 1 1 15 12',
+  hide:'M3 3L21 21M9 5Q16 3 22 12L19 16M5 8L2 12Q8 21 16 18M9 10Q7 16 14 15',
+  edit:'M4 15L16 3Q17 2 18 3L21 6Q22 7 21 8L9 20L3 21ZM14 5L19 10',
+  trash:'M3 6H21M9 6V3H15V6M5 6L6 21H18L19 6M10 10V17M14 10V17',
+  download:'M12 3V16M7 11L12 16L17 11M4 16V21H20V16',
+  upload:'M12 16V3L7 8M12 3L17 8M4 16V21H20V16',
+  device:'M4 4H20V16H4ZM2 20H22',
+  skip:'M5 18V6L14 12ZM18 6V18', expand:'M3 9V3H9M15 3H21V9M21 15V21H15M9 21H3V15',
+  note:'M5 3H19V15L13 21H5ZM13 21V15H19M9 8H15M9 12H12',
+  clock:'M22 12A10 10 0 1 1 2 12A10 10 0 1 1 22 12M12 6V12L16 14',
+}
+export const icon = (name:string,size=20) => `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[name]}"/></svg>`
+export const button = (action:string,label:string,glyph='',extra='',cls='') =>
+  `<button type="button" class="btn ${cls}" data-act="${action}" ${extra}>${glyph?icon(glyph,18):''}${label}</button>`
+export const ib = (act:string,title:string,glyph:string,extra='',cls='') =>
+  `<button type="button" class="ib ${cls}" data-act="${act}" aria-label="${escape(title)}" title="${escape(title)}" ${extra}>${icon(glyph)}</button>`
+export const brand='<span class="brand"><img src="./mark.svg" alt="" width="29" height="29">Objself</span>'
+export const count = (n:number,noun:string) => n+' '+noun+(n===1?'':'s')
+export function yearSelect(s:State,year:number) {
+  const now=yearOf(localDay())
+  const years=Array.from(new Set([now,now+1,year,...s.plans.map(p=>p.year)])).sort()
+  return `<span class="pick year"><select id="year" aria-label="Year">${years.map(y=>`<option ${y===year?'selected':''}>${y}</option>`).join('')}</select>${icon('down',16)}</span>`
+}
+export const idAttr=(id:string)=>`data-id="${id}"`
+export const closeBtn=()=>ib('close','Close','close')
+export const heading=(title:string)=>`<header class="sheet-head"><h2 id="sheetTitle">${title}</h2>${closeBtn()}</header>`
+export const option = (v:string,t:string,chosen:boolean) => `<option value="${v}" ${chosen?'selected':''}>${escape(t)}</option>`
+export const emptyIcon = (name:string) => `<span class="empty-icon">${icon(name,26)}</span>`
