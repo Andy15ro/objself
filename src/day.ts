@@ -105,6 +105,7 @@ export function dayPanel(s:State,d:string,today:string,focus:string) {
 export function taskMenu(s:State,i:Item,d:string) {
   const list=checklist(s,d).filter(row=>!!row.favorite===!!i.favorite), idx=list.findIndex(a=>a.id===i.id)
   return heading(e(i.title))+`<p>${formatDay(d)}</p><div class="stack">
+    ${button('focus-pick','Focus mode','clock',idAttr('a/'+i.id),'primary')}
     ${button('move-up','Move up','up',idx===0?'disabled':'','outline')}
     ${button('move-down','Move down','down',idx===list.length-1?'disabled':'','outline')}
     ${i.archived?'':button('change','Change routine from this date','loop','','outline')+

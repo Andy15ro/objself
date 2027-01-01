@@ -1,5 +1,11 @@
 # Raport de verificare Objself
 
+## Dashboard și recuperare independentă de host
+
+Cele 38 de teste automate Node au trecut. Pentru recuperare am folosit date fictive, o conexiune întreruptă simulată, două versiuni divergente și un dosar simulat. Am verificat citirea fișierelor datate, importul HTML și JSON, migrarea datelor vechi și respingerea copiilor invalide. Am încărcat modulele incluse în HTML într-un proces Node separat cu DOM minimal, fără rețea, autentificare sau IndexedDB. Am verificat navigarea, o editare și disponibilitatea fișierelor aplicației din cache-ul simulat.
+
+Suita vizuală actualizată din `tests/acceptance.js` rămâne de confirmat într-un browser real. Chrome headless a întâmpinat o eroare GPU și apoi o expirare de timp. Permisiunea de scriere într-un dosar real, instalarea pe telefon și sincronizarea cu proiectul Netlify activ nu au fost testate cu date personale.
+
 ## Panou săptămânal, favorite și timp
 
 Au trecut 13 teste Node, compilarea pentru Netlify și suita în Brave cu IndexedDB izolat. Am verificat săptămâna de luni până duminică la trecerea dintre ani, excluderea activităților bifate și omise, revenirea după debifare, prioritatea favoritelor și ordonarea manuală. Am testat intervale de timp valide și invalide, durate, compatibilitatea cu copiile vechi și păstrarea câmpurilor noi în testul de sincronizare simulat.

@@ -11,9 +11,9 @@ export interface Repository {
 
 // One transaction for all collections, with an optimistic revision check
 // so an older browser tab can't silently overwrite another tab's changes.
-export async function connect():Promise<Repository> {
+export async function connect(seed?:{id:string,value:State}):Promise<Repository> {
   const db = await new Promise<IDBDatabase>((resolve,reject)=>{
-    const req=indexedDB.open('objself',1)
+    const req=seed?indexedDB.open('objself-portable-'+seed.id,1):indexedDB.open('objself',1)
     req.onupgradeneeded=()=>req.result.createObjectStore('workspace')
     req.onerror=()=>reject(req.error)
     req.onsuccess=()=>resolve(req.result)
@@ -28,10 +28,11 @@ export async function connect():Promise<Repository> {
       const rev=table.get('revision')
       tx.oncomplete=()=>{
         revision=rev.result || 0
-        const value=revision ? Object.fromEntries(rows.map(([k,r])=>[k,r.result])) as State : blank()
+        const value=revision ? Object.fromEntries(rows.map(([k,r])=>[k,r.result])) as State : seed?.value||blank()
         // Older databases may predate the undated week or journal.
         value.weekAct??=[]
         value.journal??=[]
+        value.extras??=blank().extras
         resolve(value)
       }
       tx.onabort=()=>reject(tx.error)
@@ -68,6 +69,7 @@ export class Workspace {
   retryValue?:State
   repo:Repository
   onStatus:()=>void = ()=>{}
+  onCommit:(value:State)=>void = ()=>{}
   constructor(repo:Repository,initial:State) {
     this.repo=repo
     this.value=this.committed=initial
@@ -103,6 +105,7 @@ export class Workspace {
         const snapshot=this.value
         await this.repo.write(snapshot)
         this.committed=snapshot
+        this.onCommit(snapshot)
       }
     } catch (e) {
       if(this.timer!==undefined) clearTimeout(this.timer)

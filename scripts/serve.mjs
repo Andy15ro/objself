@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { build } from './build.mjs'
 
-const mime = {js:'text/javascript', css:'text/css', html:'text/html', svg:'image/svg+xml'}
+const mime = {js:'text/javascript', css:'text/css', html:'text/html', svg:'image/svg+xml',png:'image/png',webmanifest:'application/manifest+json'}
 
 export async function serve(port, dev = false, test = false) {
   const dist = new URL(test?'../.browser-build/':'../.local-build/', import.meta.url)

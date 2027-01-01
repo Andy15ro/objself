@@ -142,6 +142,7 @@ export function readTiming(form:HTMLFormElement):Timing|null|undefined {
 }
 export function editor(s:State,ed:Editor,year:number) {
   const item=getItem(s,ed.id||'')
+  const metric=s.extras.metrics.find(m=>m.item===ed.id)
   const parent=getItem(s,ed.parent)
   const actions=item?.kind==='goal'?active(s,year).filter(i=>i.parent===item.id).sort(bySlot):[]
   const root=ed.kind==='ambition'
@@ -158,6 +159,7 @@ export function editor(s:State,ed:Editor,year:number) {
       <div class="row spread"><span class="save-state" role="status">${item?'Saved':'Saves as you type'}</span><button class="btn ${item && !root?'outline':'primary'}" type="submit">${ed.thenSlot!==undefined?'Continue':'Done'}</button></div>
     </form>
     <div class="edit-extras" ${!item || item.archived?'hidden':''}>
+    ${button('metric',metric?e(metric.current+' / '+metric.target+' '+metric.unit):'Measurable target','target',idAttr(item?.id||''),'outline wide')}
     ${ed.kind==='goal'?`<h3>Actions</h3>${actions.map(i=>`<button class="link-row" data-act="item" ${idAttr(i.id)}><span>${e(i.title)}</span>${icon('right',16)}</button>`).join('')}
       ${actions.length<8?button('add-action','Add action','plus','','plain'):''}
       ${button('open-block','View goal block','grid','','plain mobile')}`:''}

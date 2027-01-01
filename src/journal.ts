@@ -28,15 +28,24 @@ export function stepMonth(date:string,delta:-1|1,today:string) {
   const target=monthKey(shift(start,delta===1?32:-1))
   return inMonth(date,target,today)
 }
+function withReviews(s:State){
+  const entries=new Map(s.journal.map(row=>[row.date,row]))
+  for(const review of s.extras.evenings){
+    const old=entries.get(review.date)
+    entries.set(review.date,{date:review.date,score:old?.score??null,
+      note:[old?.note,'Evening review',...review.answers].filter(Boolean).join(' · ')})
+  }
+  return [...entries.values()]
+}
 export function monthSummary(s:State,date:string) {
-  const entries=s.journal.filter(row=>monthKey(row.date)===monthKey(date))
+  const entries=withReviews(s).filter(row=>monthKey(row.date)===monthKey(date))
   const scores=entries.flatMap(row=>row.score===null?[]:[row.score])
   const average=scores.length?(scores.reduce((sum,n)=>sum+n,0)/scores.length).toFixed(1):null
   return {entries,average}
 }
 export function journalMatches(s:State,query:string) {
   const term=query.trim().toLocaleLowerCase()
-  return s.journal.filter(row=>!term ||
+  return withReviews(s).filter(row=>!term ||
     [row.note,row.date,formatDay(row.date)].some(text=>text.toLocaleLowerCase().includes(term))).sort(byDate)
 }
 export function completedNotes(s:State,date:string,note:string) {
@@ -130,6 +139,7 @@ ${e(note)}</textarea>
         ${button('jr-add-tasks','Add completed tasks','plus',completedNotes(s,date,note)?'':'hidden','plain small')}
         <small id="jr-length" ${note.length>noteLimit-500?'':'hidden'}>${note.length} / ${noteLimit}</small>
       </div>
+      ${button('evening',s.extras.evenings.some(r=>r.date===date)?'Read evening review':'Evening review','pen',`data-date="${date}"`,'outline wide')}
       <div class="jr-footer">
         <span class="jr-status" role="status">${journalStatus(s,date,pending)}</span>
         ${ib('jr-delete','Delete entry','trash',entry?'':'hidden')}

@@ -2,6 +2,8 @@ import { first, last, shift, weekday, validDay, yearOf, localDay, sequence } fro
 import type { Day } from './dates.ts'
 import { weekBudget } from './budget.ts'
 import type { WeekBlock } from './budget.ts'
+import {defaults,validateExtras} from './extras.ts'
+import type {Extras,Removed} from './extras.ts'
 
 export type Kind = 'ambition'|'goal'|'action'
 export type Timing = {start:string,end:string} | {minutes:number}
@@ -16,6 +18,7 @@ export type JournalEntry = {date:Day, score:number|null, note:string}
 export const noteLimit=10000
 export type Tracker = {id:string, item:string, title:string, color:string, hidden:boolean}
 export type State = {
+  extras:Extras
   plans: {year:number}[], items:Item[], rules:Rule[], skips:Mark[],
   completions:Mark[], orders:{date:Day, ids:string[]}[], trackers:Tracker[],
   weekAct:WeekBlock[], journal:JournalEntry[], preferences:{visited:boolean, lastYear:number}
@@ -24,6 +27,7 @@ export const slots = [0,1,2,3,5,6,7,8]
 export const allDays = sequence(7)
 export const uid = () => crypto.randomUUID() as string
 export const blank = ():State => ({
+  extras:defaults(),
   plans:[], items:[], rules:[], skips:[], completions:[], orders:[], trackers:[],
   weekAct:[], journal:[], preferences:{visited:false,lastYear:yearOf(localDay())+1}
 })
@@ -53,6 +57,8 @@ export function copyPlan(s:State,year:number) {
   s.plans.push({year:year+1})
   for (const item of source) {
     s.items.push({...item, id:ids.get(item.id)!, parent:ids.get(item.parent) || '',year:year+1,target:''})
+    const metric=s.extras.metrics.find(m=>m.item===item.id)
+    if(metric) s.extras.metrics.push({...metric,item:ids.get(item.id)!,current:0})
   }
   s.preferences.lastYear=year+1
 }
@@ -187,10 +193,11 @@ export function parseBackup(raw:string):State {
   const s:State=root.data
   if(s && s.weekAct===undefined) s.weekAct=[]
   if(s && s.journal===undefined) s.journal=[]
+  if(s && s.extras===undefined) s.extras=defaults()
   obj(s,Object.keys(blank()).join(' '))
   obj(s.preferences,'visited lastYear')
   check(typeof s.preferences.visited==='boolean' && year(s.preferences.lastYear))
-  for (const [k,v] of Object.entries(s)) if(k!=='preferences') check(Array.isArray(v))
+  for (const [k,v] of Object.entries(s)) if(k!=='preferences' && k!=='extras') check(Array.isArray(v))
   for(const p of s.plans) { obj(p,'year'); check(year(p.year)) }
   unique(s.plans.map(p=>p.year))
   const items = new Map(s.items.map(i=>[i.id,i]))
@@ -241,13 +248,14 @@ export function parseBackup(raw:string):State {
     o.ids.forEach(key=>linked(key,o.date))
   }
   unique(s.orders.map(o=>o.date))
-  for(const t of s.trackers) {
+  function tracker(t:Tracker) {
     obj(t,'id item title color hidden')
     linked(t.item); title(t.title)
     check(id(t.id) && typeof t.hidden==='boolean' && typeof t.color==='string' && /^#[\da-f]{6}$/i.test(t.color))
   }
+  s.trackers.forEach(tracker)
   unique(s.trackers.map(t=>t.id))
-  for(const b of s.weekAct) {
+  function block(b:WeekBlock) {
     obj(b,'id item title days timing color')
     check(id(b.id) && typeof b.color==='string' && /^#[\da-f]{6}$/i.test(b.color))
     if(b.item==='') title(b.title)
@@ -256,12 +264,51 @@ export function parseBackup(raw:string):State {
     unique(b.days)
     check(timingValid(b.timing,true))
   }
+  s.weekAct.forEach(block)
   unique(s.weekAct.map(b=>b.id))
   check(!weekBudget(s.weekAct).issue)
-  for(const entry of s.journal) {
+  function journal(entry:JournalEntry) {
     obj(entry,'date score note')
     check(validEntry(entry) && (entry.score!==null || entry.note.trim()))
   }
+  s.journal.forEach(journal)
   unique(s.journal.map(entry=>entry.date))
+  validateExtras(s,row=>{
+    if(row.kind==='journal') journal(row.value)
+    else if(row.kind==='trackers') tracker(row.value)
+    else if(row.kind==='weekAct') block(row.value)
+    else validateExtras({...s,extras:{...defaults(),[row.kind]:[row.value]}},fail)
+  })
   return s
+}
+
+export function remove(s:State,kind:Removed['kind'],key:string,date:Day) {
+  const rows=kind==='journal'||kind==='weekAct'||kind==='trackers'?s[kind]:s.extras[kind]
+  const index=rows.findIndex(v=>('id' in v?v.id:v.date)===key)
+  if(index<0) return
+  const value=rows.splice(index,1)[0]
+  s.extras.trash.unshift({kind,value,id:uid(),date} as Removed)
+  s.extras.trash.length=Math.min(40,s.extras.trash.length)
+}
+export function recoverItem(s:State,id:string){
+  const item=getItem(s,id)
+  if(item?.archived){
+    if(item.parent && getItem(s,item.parent).archived) throw Error('Restore the parent goal first.')
+    if(position(s,item.year,item.kind,item.slot,item.parent)){
+      const slot=slots.find(n=>!position(s,item.year,item.kind,n,item.parent))
+      if(slot===undefined || item.kind==='ambition') throw Error('Make room in this plan first.')
+      item.slot=slot
+    }
+    item.archived=''
+    return
+  }
+  const row=s.extras.trash.find(r=>r.id===id)
+  if(!row) return
+  const {kind,value}=row
+  const rows=kind==='journal'||kind==='weekAct'||kind==='trackers'?s[kind]:s.extras[kind]
+  if(rows.some(v=>'id' in value?'id' in v&&v.id===value.id:'date' in v&&v.date===value.date))
+    throw Error('This entry already exists. Save a copy before replacing it.')
+  if(row.kind==='weekAct' && weekBudget([...s.weekAct,row.value]).issue) throw Error('Make room in Week-act first.')
+  ;(rows as Removed['value'][]).push(value)
+  s.extras.trash=s.extras.trash.filter(r=>r!==row)
 }

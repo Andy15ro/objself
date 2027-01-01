@@ -2,6 +2,20 @@
 
 Planificator personal în TypeScript, cu interfață în engleză. O bifă în lista zilei actualizează totalul general și toate calendarele legate de acel obiectiv sau de acea acțiune.
 
+## Păstrează o copie în afara Netlify
+
+1. Înainte de actualizare, deschide site-ul actual, așteaptă **Synced to account** și alege **Settings → Download JSON backup**. Păstrează fișierul într-un dosar privat din afara proiectului Git.
+2. După actualizare, apasă **Dashboard → Save portable copy**. Fișierul `Objself-portable-AAAA-LL-ZZ.html` conține aplicația și datele de la momentul exportului. Deschide-l pe PC fără internet și verifică o notă și un obiectiv. Modificările făcute ulterior în acest fișier rămân în browser. Descarcă din nou o copie înainte de a schimba dispozitivul.
+3. Pe PC, într-un browser cu acces la dosare, alege **Settings → Choose automatic backup folder**. Poți alege un dosar privat sincronizat separat sau o unitate externă. Aplicația creează un subdosar cu o copie inițială, fișiere JSON datate și `Objself-rescue.html`. Verifică mesajul **Last verified file**. Dacă apare **Folder permission needed**, apasă **Allow & back up now**. Repetă după o actualizare majoră ca să reînnoiești și aplicația de recuperare.
+4. Fișierul zilnic se actualizează după salvări și la verificarea periodică, în timp ce aplicația este deschisă pe PC și are permisiune de scriere. Dacă ai lucrat pe telefon, deschide aplicația pe PC și așteaptă sincronizarea și verificarea copiei. Datele din fișiere sunt în clar. Păstrează încă o copie privată pe alt dispozitiv. Evită publicarea fișierelor pe GitHub sau într-un dosar web.
+
+### Dacă pierzi accesul la cont sau schimbi hostul
+
+- Pentru acces imediat, deschide fișierul HTML portabil cu date. Dacă ai copii JSON mai recente, deschide `Objself-rescue.html` și folosește **Settings → Restore from backup**. Aplicația de recuperare este goală până imporți o copie.
+- Pe noua instalare, folosește aceeași comandă cu un JSON sau HTML portabil. Verifică anii și totalurile, descarcă datele existente și confirmă **Replace all data**. Importul înlocuiește întregul spațiu. O copie de dinaintea restaurării se păstrează în istoric dacă browserul permite stocarea și separat în dosarul configurat dacă are acces.
+- Poți genera o instalare locală cu `npm.cmd run build` și copia fișierele din `dist/` pe un host static HTTPS. În această configurație datele se salvează în fiecare browser. Pentru sincronizare comună pe alt furnizor, este necesar un serviciu autentificat care implementează `/api/workspace`. Modulul `server/workspace.mjs` conține logica de validare și versiuni. Adaptorul Netlify folosește serviciile platformei.
+- GitHub conține codul. Datele recuperabile depind de ultima copie pe care o ai. Copiile din cont sau din browser pot deveni inaccesibile dacă pierzi contul sau domeniul.
+
 ## Sincronizare între telefon și PC
 
 Versiunea online folosește autentificarea Netlify, două funcții pe server și un spațiu Netlify Blobs separat pe fiecare cont. Serverul local de mai jos păstrează accesul la datele din browserul inițial.
@@ -14,6 +28,8 @@ Versiunea online folosește autentificarea Netlify, două funcții pe server și
 La revenirea în pagină sau la fiecare 15 secunde cât pagina este activă, aplicația verifică dacă s-a schimbat versiunea de pe server. Închide editorul sau fereastra de dialog pentru a permite actualizarea automată. Poți alege și **Settings → Sync now**. O conexiune la internet este necesară pentru sincronizare. Dacă salvezi simultan de pe două dispozitive, versiunea mai veche este refuzată. Descarcă modificările nesalvate, încarcă versiunea recentă și reaplică modificarea dorită.
 
 **Settings → Recovery copies** arată copiile generate la prima schimbare din fiecare zi UTC, în șapte poziții pentru zilele săptămânii, și ultima versiune de dinaintea unei restaurări. Un dispozitiv care permite stocarea locală poate păstra și ciornele întrerupte. Pentru o copie independentă, descarcă regulat fișierul JSON. Pentru actualizări publică în același proiect Netlify. Un proiect nou are propriul spațiu de stocare.
+
+Pe fiecare dispozitiv personal poți activa **Settings → Enable offline access**. Acest lucru păstrează o copie a contului în profilul de browser. Deschide aplicația online înainte de prima utilizare offline. Modificările se trimit la reconectare, după verificarea contului și versiunii. Dacă versiunile diferă, salvează copia locală din **Settings → Compare recovery options** înainte să alegi versiunea din cont. Păstrează ambele fișiere dacă trebuie să combini manual modificările. La dezactivare, istoricul local poate fi șters separat din **Recovery copies → Clear device history**.
 
 ## Codul pentru găzduire
 
@@ -35,9 +51,20 @@ Deschide [Objself](http://127.0.0.1:5173) și păstrează terminalul deschis. Po
 
 1. **Year plan** se deschide pe anul următor. Selectează anul curent dacă vrei să bifezi o activitate astăzi. Scrie ambiția, un obiectiv și o acțiune sau alege **Skip for now**.
 2. Selectează un obiectiv sau o acțiune. Folosește **Add to a day**, **Set a routine** sau **Create tracker**. Obiectivele și acțiunile se programează independent.
-3. **Today** afișează ziua locală la vizitele următoare. Alege data din antet, apoi **Choose from plan**. Meniul unei activități permite schimbarea ordinii, omiterea zilei sau ajustarea rutinei.
+3. La vizitele următoare se deschide **Dashboard**. În **Today**, alege data din antet, apoi **Choose from plan**. Meniul unei activități permite schimbarea ordinii, omiterea zilei sau ajustarea rutinei.
 4. **Progress** arată totalurile și calendarele personale. Deschide o dată pentru detalii și corecturi. Grilele acceptă tastele săgeți și Enter. **Date list** arată valorile lunii în text.
 5. În **Year plan**, meniul cu trei puncte deschide instrucțiunile, arhiva și copierea planului. Copierea păstrează structura și notițele. Datele țintă, programările, calendarele și istoricul rămân în anul inițial. Destinația trebuie să fie liberă.
+
+## Folosire zilnică
+
+- **Dashboard** arată primele trei activități rămase, cu favoritele înaintea celorlalte, progresul și seria de zile încheiate integral. Timpul liber estimează cât rămâne până la miezul nopții după intervalele și duratele din Week-act.
+- **Year plan → Measurable target** permite actualizarea manuală a valorii, țintei și unității. Poți folosi și cardul din Dashboard. La copierea anului se păstrează unitatea și ținta, cu valoarea curentă resetată la zero.
+- În **Focus** alege o acțiune sau un bloc personal, pornește cronometrul și folosește **Finish & log** la final. Pauzele sunt excluse. Timpul trecut de miezul nopții este atribuit zilei următoare. Bifarea sarcinii rămâne independentă.
+- **Insights** permite alegerea lunii, compararea timpului lucrat cu modelul Week-act actual și consultarea recordurilor. Seria se bazează pe aparițiile programate. Zilele libere și omisiunile explicite nu o întrerup. Zilele cu note de cel puțin 8 sunt analizate separat.
+- **Journal → Evening review** păstrează răspunsurile și evaluările pentru energie, concentrare și dispoziție. Prioritățile se văd a doua zi pe Dashboard.
+- **Weekly review** calculează în aplicație raportul de luni până duminică, cu un anunț duminica pe Dashboard. Săgețile permit revizuirea săptămânilor trecute. Prioritățile salvate pentru săptămâna următoare apar pe Dashboard.
+- **Brain Dump → Capture** salvează idei pe categorii. **Make action** mută textul într-o acțiune a unui obiectiv cu spațiu liber.
+- **Settings → Trash & archives** permite recuperarea ultimelor 40 de elemente eliminate și a elementelor arhivate din plan. În **Appearance & navigation** alegi culorile și ordinea secțiunilor. Pe telefon, primele patru sunt în bara de jos, celelalte în **More**. Pentru instalare folosește meniul browserului sau **Share → Add to Home Screen** pe iPhone, dacă opțiunea este disponibilă.
 
 ## Planificarea săptămânii
 

@@ -19,7 +19,11 @@ const click=q=>{
   el.click()
 }
 const go=name=>click(act(name))
-const nav=page=>click('[data-page="'+page+'"]')
+const nav=page=>{
+  const q='nav [data-page="'+page+'"]'
+  if(all(q).some(el=>el.getClientRects().length)) click(q)
+  else {go('all-pages');click('dialog [data-page="'+page+'"]')}
+}
 function input(q,value,type='input') {
   const el=find(q)
   el.value=value
@@ -219,7 +223,9 @@ async function run(){
   pass('Daily rating, text, search & task import')
   await wait(250)
   await load()
-  assert(find('#day').value===today,'Today on reload')
+  assert(find('h1').textContent==='Dashboard','Dashboard on reload')
+  nav('today')
+  assert(find('#day').value===today,'Today opens on the local date')
   nav('journal')
   assert(find('.jr-current strong').textContent==='10 / 10','Score after reload')
   go('jr-list')
@@ -363,6 +369,30 @@ async function run(){
   input('#day', (yearOf(today)===year+1?today:(year+1)+'-01-01'),'change')
   if(yearOf(today)===year) assert(find('.check').disabled,'Future check disabled')
   pass('Copy, date suggestion & future checklist')
+  nav('ideas');go('idea')
+  input('#idea textarea','Read tonight')
+  click('#idea [type=submit]')
+  assert(find('.st-idea').textContent.includes('Read tonight'),'Idea capture')
+  go('delete-idea')
+  go('settings');go('bin');go('recover');go('close')
+  assert(find('.st-idea').textContent.includes('Read tonight'),'Recover thought')
+  nav('focus')
+  click('#start-focus [type=submit]')
+  await wait(100)
+  go('pause');go('resume');go('finish-focus')
+  find('[data-act=delete-session]')
+  nav('review');go('priorities')
+  input('#priorities textarea','Read more')
+  click('#priorities [type=submit]')
+  assert(find('.review').textContent.includes('Read more'),'Weekly priorities')
+  nav('journal');go('evening')
+  input('#evening textarea','Study')
+  click('#evening [type=submit]')
+  assert(find('[data-act=evening]').textContent.includes('Read'),'Evening saved')
+  frame.style.width='360px'
+  await wait(100)
+  for(const page of ['home','ideas','focus','insights','review']) {nav(page);fits()}
+  pass('Dashboard, Focus, Brain Dump, reviews and mobile reports')
   nav('journal')
   result.textContent='PASS · '+result.textContent
 }

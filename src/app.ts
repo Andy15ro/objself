@@ -1,7 +1,12 @@
 import { $, $$, icon, ib, brand, button, heading, escape as e, count } from './ui.ts'
 import { shift, yearOf, localDay, suggest, validDay, formatDay } from './dates.ts'
 import { getItem, active, slots, uid, addItem, archive, copyPlan, schedule, toggle, skip, stopFrom,
-  checked, reorder, parseBackup, backup, position, writeEntry, noteLimit } from './model.ts'
+  checked, reorder, parseBackup, backup, position, writeEntry, noteLimit, remove, recoverItem, blank } from './model.ts'
+import {Vault,template,portable,folderSupported,readCopy} from './vault.ts'
+import {pages,pageIcons} from './extras.ts'
+import type {Page} from './extras.ts'
+import {dashboard,focusPage,insights,reviewPage,ideasPage,allPages,bin,appearance,eveningForm,priorityForm,ideaForm,convertForm,metricForm} from './studio.ts'
+import {focus,clockText,elapsed,convert,setMetric,monday,remaining,time} from './stats.ts'
 import type { State, Item } from './model.ts'
 import { Workspace, connect } from './storage.ts'
 import { Cloud, SessionExpired } from './cloud.ts'
@@ -14,13 +19,30 @@ import { weekActPage, weekForm, updateWeekForm, dayBreakdown, blockTitle } from 
 import { journalPage, journalStatus, refreshJournal, journalList, entryAt, completedNotes, inMonth, stepMonth } from './journal.ts'
 import type { JournalView } from './journal.ts'
 
-type Page = 'plan'|'today'|'weekact'|'progress'|'journal'
-const pages:Record<Page,string>={today:'Today',weekact:'Week-act',plan:'Year plan',progress:'Progress',journal:'Journal'}
-const pageIcons:Record<Page,string>={today:'calendar',weekact:'donut',plan:'grid',progress:'bars',journal:'book'}
+let vault:Vault
+const seed=$('#seed')
+function portableShell(){
+  if(!seed) return ''
+  const source=document.documentElement.cloneNode(true) as HTMLElement
+  $('#seed',source).textContent=''
+  return '<!doctype html>\n'+source.outerHTML
+}
+const ownTemplate=portableShell()
+let volatile=false
 const app=$('#app')
 const sheet=$<HTMLDialogElement>('#sheet')
 const mobile=matchMedia('(max-width: 760px)')
 let today=localDay(), day=today
+let report=today,month=today.slice(0,7),chosen='',filter=''
+const prefersDark=matchMedia('(prefers-color-scheme: dark)')
+function applyTheme(s:State){
+  const {mode,accent,motion}=s.extras,html=document.documentElement
+  html.dataset.dark=String(mode==='dark'||(mode==='auto'&&prefersDark.matches))
+  html.dataset.accent=accent
+  html.dataset.motion=String(motion)
+  $('meta[name=theme-color]')?.setAttribute('content',html.dataset.dark==='true'?'#111a17':'#F8F9F6')
+}
+prefersDark.addEventListener('change',()=>{if(store)applyTheme(state())})
 let weekly=false
 const journal:JournalView={date:today,list:false,query:''}
 let fromChecklist=false
@@ -40,7 +62,8 @@ let cloud:Cloud|undefined
 let polling=false, syncIssue=''
 let recoveryDrafts:ReturnType<Cloud['drafts']>=[]
 const syncText=()=>store.pending?'Saving…':store.failure?'Changes pending':cloud?
-  (cloud.sessionExpired?'Sign in again':syncIssue||'Synced to account'):'Stored on this device'
+  (cloud.sessionExpired?'Sign in again':cloud.stale?'Versions differ':cloud.queued?'Offline · edits queued':cloud.offline?'Offline':
+    cloud.cacheIssue?'Check offline copy':syncIssue||'Synced to account'):volatile?'Temporary · export edits':seed?'Portable · saved locally':'Stored on this device'
 const state=()=>store.value
 const change=(fn:(s:State)=>void)=>store.change(fn)
 function message(text:string) {
@@ -51,12 +74,14 @@ function message(text:string) {
 }
 function updateStatus() {
   if(store.failure) {
+    if(store.retryValue && vault.folder) void vault.save(store.retryValue,false,'unsynced')
     resetPanels()
     pv=newPlanView(state(),pv.year)
     render()
     modal(heading('Couldn’t save changes').replace(ib('close','Close','close'),'')+
       `<p>The last saved version is shown. ${e(store.failure)}</p>
       <div class="stack">${button('draft-export','Download unsaved changes','download','','outline')}
+      ${button('portable','Portable app with unsaved edits','device','','outline')}
       ${cloud?.sessionExpired?'<a class="btn primary" href="/login">Sign in again</a>':
         cloud?.stale?'':button('retry','Retry','loop','','primary')}
       ${button('reload',cloud?'Load latest version':'Reload workspace','','','outline')}
@@ -69,20 +94,50 @@ function updateStatus() {
 }
 function render() {
   const s=state()
-  const nav=(Object.keys(pages) as Page[]).map(p=>`<button data-act="nav" data-page="${p}" ${p===page?'aria-current="page"':''}>${icon(pageIcons[p],21)}${pages[p]}</button>`).join('')
+  applyTheme(s)
+  const nav=s.extras.order.map((p,i)=>`<button data-act="nav" data-page="${p}" class="${i>3?'st-secondary':''}" ${p===page?'aria-current="page"':''}>${icon(pageIcons[p],21)}${pages[p]}</button>`).join('')+
+    `<button data-act="all-pages" class="st-more" ${s.extras.order.indexOf(page)>3?'aria-current="page"':''}>${icon('more',21)}More</button>`
   document.title=(page==='today' && weekly?'Week':pages[page])+' · Objself'
   const oldWidth=$<HTMLElement>('.bar i')?.style.width
-  const screen=page==='plan'?plan(s,pv):page==='today'?todayPage(s,day,today,weekly):
+  const screen=page==='home'?dashboard(s,today):page==='focus'?focusPage(s,today,chosen):page==='review'?reviewPage(s,report,today):
+    page==='ideas'?ideasPage(s,filter):page==='insights'?insights(s,month,today):
+    page==='plan'?plan(s,pv):page==='today'?todayPage(s,day,today,weekly):
     page==='weekact'?weekActPage(s):page==='journal'?journalPage(s,journal,today,store.pending):progress(s,gv,today)
   app.innerHTML=`<div class="rail">${brand}<nav aria-label="Main">${nav}</nav>
     <div class="rail-foot">${button('settings','Settings','gear','','plain')}
     <div>${icon(cloud?'check':'device',16)}<span class="local-state" role="status">${syncText()}</span></div></div></div>
     <div class="mobile top">${brand}${cloud?`<span class="local-state">${syncText()}</span>`:''}${ib('settings','Settings','gear')}</div>
-    <main class="${page==='today' && weekly?'weekly':page}">${screen}</main>`
+    <main class="${page==='today' && weekly?'weekly':page}">
+    ${seed?`<div class="st-banner">${rowPortable()}</div>`:''}
+    <button class="st-warning" data-act="settings" hidden></button>
+    ${s.extras.timer&&page!=='focus'?button('nav',`<span data-timer>${clockText(elapsed(s.extras.timer))}</span> ${e(s.extras.timer.title)}`,'clock','data-page="focus"','st-running'):''}
+    ${screen}
+    ${page==='home'?`<section class="st-backup"><div><strong>${vault.folder?'Backup folder · '+e(vault.folder.name):'Keep an independent copy'}</strong>
+      <p class="st-backup-state">${vault.folder?e(folderText()):'Save your data and the app together, even if you change hosts.'}</p></div>
+      <div class="st-actions">${button('portable','Save portable copy','download','','outline small')}${ib('settings','Backup settings','gear')}</div></section>`:''}</main>`
+  tick()
   if(page==='progress') for(const sc of $$('.heat-scroll')) sc.scrollLeft=gv.scroll
-  if(oldWidth && $('.bar i') && !matchMedia('(prefers-reduced-motion: reduce)').matches)
+  if(oldWidth && $('.bar i') && s.extras.motion && !matchMedia('(prefers-reduced-motion: reduce)').matches)
     $('.bar i').animate([{width:oldWidth},{width:$('.bar i').style.width}],{duration:280,easing:'ease-out'})
   hideTip()
+}
+function rowPortable(){
+  return `<strong>${volatile?'Temporary workspace · export before closing':'Portable workspace · local only'}</strong>
+    <p>Edits do not change this HTML file. Save a JSON copy for your next move.</p>${button('export','Save JSON','download','','outline small')}`
+}
+function tick(){
+  const t=state().extras.timer
+  if(t) for(const label of $$('[data-timer]')) label.textContent=clockText(elapsed(t))
+  const folder=$('#folder-status')
+  if(folder) folder.textContent=folderText()
+  if(vault.folder && $('.st-backup-state')) $('.st-backup-state').textContent=folderText()
+  const alert=$('.st-warning')
+  if(alert) {
+    const warning=cloud?.stale?'Versions differ. Open Settings to choose a copy.':cloud?.cacheIssue?'Offline copy needs attention.':
+      vault.warning||(vault.status==='Writing backup…'?'':vault.status)||(cloud?.queued?'Offline changes are saved on this device.':'')
+    alert.hidden=!warning
+    alert.textContent=warning
+  }
 }
 function modal(markup:string,side=false) {
   if(!sheet.open) returnFocus=document.activeElement as HTMLElement
@@ -123,11 +178,23 @@ function close() {
   if(returnFocus?.isConnected) returnFocus.focus({preventScroll:true})
 }
 function navigate(p:Page) {
+  if(p!=='focus') leaveFullscreen()
   if(page==='journal') store.saveNow()
   resetPanels()
   page=p
   render()
   window.scrollTo(0,0)
+}
+function leaveFullscreen(){
+  if(document.body.classList.contains('st-full') && document.fullscreenElement) void document.exitFullscreen().catch(()=>{})
+  document.body.classList.remove('st-full')
+}
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement)document.body.classList.remove('st-full')})
+function errorText(error:unknown){
+  const text=(error as Error).message
+  const box=$('.form-error')
+  if(box) box.textContent=text
+  else message(text)
 }
 function journalDay(date:string,focus:string,showEntry=false) {
   if(!validDay(date)||date>today) return
@@ -281,11 +348,48 @@ function saveTracker(form:HTMLFormElement) {
   render()
   message('Tracker saved')
 }
-function download(value:State, prefix='Objself') {
-  const url=URL.createObjectURL(new Blob([backup(value)],{type:'application/json'}))
+function saveFile(raw:string,name:string,type:string) {
+  const url=URL.createObjectURL(new Blob([raw],{type}))
   const anchor=document.createElement('a')
-  anchor.href=url;anchor.download=prefix+'-'+today+'.json';anchor.click()
+  anchor.href=url;anchor.download=name;anchor.click()
   setTimeout(()=>URL.revokeObjectURL(url),2000)
+}
+function download(value:State, prefix='Objself') {
+  saveFile(backup(value),prefix+'-'+today+'.json','application/json')
+}
+async function savePortable(){
+  const value=store.retryValue||state()
+  try{
+    const raw=ownTemplate||await template()
+    saveFile(portable(raw,value),'Objself-portable-'+today+'.html','text/html')
+  }catch{download(value);message('Portable app unavailable. Saving JSON instead.')}
+}
+function folderText(){
+  return vault.status || (vault.last?'Last verified file · '+new Date(vault.last).toLocaleString():'No verified file yet')
+}
+async function deviceAction(act:string){
+  try{
+    if(store.pending) throw Error('Wait for the current save to finish.')
+    if(act==='trust') await cloud!.trust(state())
+    if(act==='folder') await vault.choose(state())
+    if(act==='allow-folder') await vault.allow(state())
+    if(act==='forget-folder') await vault.disconnect()
+    if(act==='keep-cloud'){
+      const current=await cloud!.useAccount()
+      store.committed=store.value=current
+      vault.record(current,'Account')
+      pv=newPlanView(current,current.preferences.lastYear)
+      resetPanels()
+    }
+    render()
+    if(sheet.open) settings()
+  }catch(error){
+    if((error as Error).name!=='AbortError'){
+      const note=$('#file-error')
+      if(note) note.textContent=(error as Error).message
+      else message((error as Error).message)
+    }
+  }
 }
 function settings() {
   const saved=cloud?.lastSaved?new Date(cloud.lastSaved).toLocaleString():'No cloud saves yet'
@@ -293,21 +397,47 @@ function settings() {
     ${cloud?`<p>Open this address with the same account on your phone and computer. Last cloud save · ${e(saved)}</p>
       <p>To move an existing plan here, download its JSON backup on the original device and restore it below.</p>`:
       '<p>Objself saves your data in this browser. Download a backup before clearing site data or moving to a new device.</p>'}</div>
+    ${button('appearance','Appearance & navigation','gear','','outline')}
     ${cloud?`${cloud.sessionExpired?'<a class="btn primary" href="/login">Sign in again</a>':button('sync','Sync now','loop','','outline')}
-      ${button('history','Recovery copies','clock','','outline')}`:''}
+      ${cloud.stale?`<p role="alert">Your device and account differ. Download your edits first.</p>${button('resolve','Compare recovery options','copy','','outline')}`:''}
+      ${button('trust',cloud.trusted?'Disable offline access':'Enable offline access','device','','outline')}
+      <p>Use offline access on a private device only. Anyone using this browser profile can open the saved copy offline. Device history stays here until you clear it.</p>`:''}
+    ${button('history','Recovery copies','clock','','outline')}
+    ${button('bin','Trash & archives','trash','','outline')}
+    <h3>Independent backups</h3>
+    <p>Keep a copy outside your hosting account. Files contain your full journal in plain text. Store them privately.</p>
+    ${seed?'<p>Local edits stay in this browser. Download a fresh copy before moving to another device.</p>':''}
+    ${button('portable','Download portable app with data','device','','primary')}
     ${button('export','Download JSON backup','download','','outline')}
-    <label class="btn outline file">${icon('upload',18)}Restore from backup<input type="file" id="import" accept=".json,application/json"></label>
+    ${folderSupported()?vault.folder?`<div class="hint"><strong>${e(vault.folder.name)}</strong><p id="folder-status">${e(folderText())}</p></div>
+      ${button('allow-folder','Allow & back up now','download','','outline')}
+      ${button('forget-folder','Disconnect folder','close','','plain')}`:`${button('folder','Choose automatic backup folder','archive','','outline')}
+      <p>Creates a private subfolder with one JSON per day, updated after changes while this app is open and permission is active. Choose a folder you also back up elsewhere.</p>`:
+      '<p>Automatic folder backups need a supported desktop browser. On this device download copies manually.</p>'}
+    <label class="btn outline file">${icon('upload',18)}Restore from backup<input type="file" id="import" accept=".json,.html,application/json,text/html"></label>
+    <p>Choose an Objself JSON or a portable HTML. Only the data saved at export will be restored.</p>
+    ${seed?'':'<p>Install via your browser menu. On iPhone, use Share → Add to Home Screen.</p>'}
     <p id="file-error" role="alert"></p></div>`)
 }
 async function history() {
-  if(!cloud) return
-  recoveryDrafts=cloud.drafts()
+  recoveryDrafts=cloud?.drafts()||[]
   modal(heading('Recovery copies')+`<div class="stack">
+    <h3>Device history</h3><div class="stack" id="versions">Loading…</div>
+    ${button('clear-history','Clear device history','trash','','plain')}
     ${recoveryDrafts.length?'<h3>Unfinished saves on this device</h3><p>Download a copy to keep it. Use Restore from backup to apply it.</p>':''}
     ${recoveryDrafts.map((d,i)=>button('local-copy',e(new Date(d.stamp).toLocaleString()),'download',`data-id="${i}"`,'outline')).join('')}
-    <h3>Account backups</h3><p>Up to seven daily copies, plus a copy before the last restore.</p>
+    ${cloud?'<h3>Account backups</h3><p>Up to seven daily copies, plus a copy before the last restore.</p>':''}
     <div class="stack" id="history">Loading…</div></div>`)
   const container=$('#history')
+  const versions=$('#versions')
+  void vault.list().then(rows=>{
+    versions.innerHTML=rows.map((v,i)=>button('version',e(v.label+' · '+new Date(v.stamp).toLocaleString()),'clock',`data-id="${i}"`,'outline')).join('') || '<p>No copies on this device.</p>'
+    versions.onclick=ev=>{
+      const row=(ev.target as HTMLElement).closest<HTMLElement>('[data-act=version]')
+      if(row) previewRestore(parseBackup(rows[Number(row.dataset.id)].raw),'Device history')
+    }
+  }).catch(()=>versions.textContent='Device history unavailable.')
+  if(!cloud){container.textContent='';return}
   try {
     const records=await cloud.history()
     container.innerHTML=records.map(record=>button('snapshot',(record.name==='before-restore'?'Before restore · ':'')+
@@ -325,7 +455,7 @@ async function loadFile(input:HTMLInputElement) {
   const file=input.files?.[0]
   if(!file) return
   try {
-    const data=parseBackup(await file.text())
+    const data=readCopy(await file.text())
     if(!input.isConnected) return
     previewRestore(data,file.name)
   } catch {
@@ -340,7 +470,9 @@ function previewRestore(data:State,description:string) {
   modal(heading('Restore backup?')+`<div class="stack"><p>${e(description)}</p><div class="hint">
     <strong>${data.plans.map(p=>p.year).sort().join(', ') || 'No year plans'}</strong>
     ${count(data.items.length,'item')} · ${count(data.trackers.length,'tracker')} · ${count(data.completions.length,'completion')} · ${count(data.weekAct.length,'Week-act block')} · ${count(data.journal.length,'journal day')}</div>
-    <p>This will replace your plans, journal and ${count(state().completions.length,'completion')} ${cloud?'on all devices using this account. A recovery copy will be saved.':'on this device. This cannot be undone.'}</p>
+    <p>${count(data.extras.ideas.length,'idea')} · ${count(data.extras.sessions.length,'focus session')} · ${count(data.extras.evenings.length,'evening review')}</p>
+    <p>This will replace all your data ${cloud?'on every device using this account':'in this browser'}. Download your current copy first.</p>
+    ${button('export','Download current data','download','','outline')}
     ${button('restore','Replace all data','','','primary destructive')}${button('close','Cancel','','','outline')}</div>`)
 }
 function confirmAction(title:string,details:string,act:string,label:string) {
@@ -350,9 +482,55 @@ function action(btn:HTMLElement) {
   const {act,id='',date='',block,pos}=btn.dataset
   if(act==='reload') {location.reload();return}
   const s=state(), ed=edit||pv.editor
-  if(store.failure && !['retry','discard','draft-export'].includes(act!)) return
+  if(store.failure && !['retry','discard','draft-export','portable'].includes(act!)) return
   switch(act) {
+    case 'all-pages':modal(allPages(s));break
+    case 'year-now':openPlan(yearOf(today));break
+    case 'bin':modal(bin(s));break
+    case 'recover':
+      change(d=>recoverItem(d,id));render();modal(bin(state()));break
+    case 'appearance':modal(appearance(s));break
+    case 'accent':case 'nav-up':case 'nav-down':{
+      const top=sheet.scrollTop
+      change(d=>{
+        if(act==='accent') d.extras.accent=id
+        else {
+          const order=d.extras.order,i=order.indexOf(id as Page),j=i+(act==='nav-up'?-1:1)
+          if(order[j]) [order[i],order[j]]=[order[j],order[i]]
+        }
+      })
+      render();modal(appearance(state()));sheet.scrollTop=top;break
+    }
+    case 'evening':modal(eveningForm(s,date),true);break
+    case 'priorities':modal(priorityForm(s,date));break
+    case 'idea':modal(ideaForm(s,id));$('textarea',sheet).focus();break
+    case 'filter-ideas':filter=id;render();break
+    case 'convert':modal(convertForm(s,id));break
+    case 'metric':modal(metricForm(s,id));break
+    case 'no-metric':
+      change(d=>d.extras.metrics=d.extras.metrics.filter(m=>m.item!==id))
+      close();render();break
+    case 'delete-idea':case 'delete-evening':case 'delete-session':
+      change(d=>remove(d,act==='delete-idea'?'ideas':act==='delete-session'?'sessions':'evenings',id,today))
+      close();render();message('Moved to trash');break
+    case 'report-prev':case 'report-next':case 'report-now':
+      report=act==='report-now'?today:shift(monday(report),act==='report-next'?7:-7);render();break
+    case 'focus-pick':chosen=id;navigate('focus');break
+    case 'cancel-focus':confirmAction('Discard timer?','This session will not be logged.','discard-focus','Discard timer');break
+    case 'pause':case 'resume':case 'finish-focus':case 'discard-focus':
+      change(d=>focus(d,act.split('-')[0]))
+      if(act==='finish-focus'||act==='discard-focus') leaveFullscreen()
+      close();render();break
+    case 'fullscreen':
+      if(document.body.classList.contains('st-full')) leaveFullscreen()
+      else {
+        document.body.classList.add('st-full')
+        void document.documentElement.requestFullscreen?.().catch(()=>{})
+      }
+      break
     case 'nav':
+      if(btn.dataset.page==='review') report=today
+      if(btn.dataset.page==='insights') month=today.slice(0,7)
       if(btn.dataset.page==='today') {day=today;weekly=false}
       if(btn.dataset.page==='journal') {journal.date=today;journal.list=false;journal.query='';fromChecklist=false}
       navigate(btn.dataset.page as Page); break
@@ -398,7 +576,7 @@ function action(btn:HTMLElement) {
       confirmAction('Delete entry?',`Remove the rating and note for ${formatDay(journal.date)}? Your completed tasks will stay in place.`,'jr-confirm-delete','Delete entry')
       break
     case 'jr-confirm-delete':
-      change(d=>writeEntry(d,{date:journal.date,score:null,note:''},today))
+      change(d=>remove(d,'journal',journal.date,today))
       close();render();message('Entry deleted');break
     case 'wa-details':modal(dayBreakdown(s,Number(btn.dataset.day)));break
     case 'wa-plan':case 'wa-add':case 'wa-edit':{
@@ -424,7 +602,7 @@ function action(btn:HTMLElement) {
       break
     }
     case 'wa-confirm':
-      change(d=>d.weekAct=d.weekAct.filter(b=>b.id!==id))
+      change(d=>remove(d,'weekAct',id,today))
       close();render();message('Removed from Week-act');break
     case 'day-view':case 'week-view':
       goDate(day,act==='week-view')
@@ -513,8 +691,17 @@ function action(btn:HTMLElement) {
         }
       });close();render();break
     case 'remove':confirmAction('Remove tracker?','This removes only the calendar. The linked item, schedule and completions stay in your workspace.','confirm-remove','Remove tracker');break
-    case 'confirm-remove':change(d=>d.trackers=d.trackers.filter(t=>t.id!==trackerId));close();render();break
+    case 'confirm-remove':change(d=>remove(d,'trackers',trackerId,today));close();render();break
     case 'settings':settings();break
+    case 'portable':void savePortable();break
+    case 'resolve':
+      download(state(),'Objself-local')
+      modal(heading('Keep the account version?')+`<div class="stack"><p>Check that your local JSON download succeeded. Keeping the account version removes the offline queue on this device. You can import the downloaded file later.</p>
+        ${button('keep-cloud','Keep account version','','','primary')}
+        ${button('close','Keep local edits for now','','','outline')}<p role="alert" id="file-error"></p></div>`);break
+    case 'keep-cloud':case 'folder':case 'allow-folder':case 'forget-folder':case 'trust':void deviceAction(act);break
+    case 'clear-history':confirmAction('Clear device history?','Only earlier versions in this browser will be deleted.','wipe-history','Clear history');break
+    case 'wipe-history':void vault.clear().then(()=>history()).catch(()=>message('Cannot clear device history'));break
     case 'export':download(s);break
     case 'draft-export':if(store.retryValue) download(store.retryValue,'Objself-unsaved');break
     case 'sync':close();void sync(true);break
@@ -524,6 +711,7 @@ function action(btn:HTMLElement) {
     case 'restore':
       if(restore) {
         restore.preferences.visited=true
+        vault.record(state(),'Before restore')
         store.replace(restore,true)
         pv=newPlanView(restore,restore.preferences.lastYear)
         gv.year=yearOf(today)
@@ -537,11 +725,54 @@ function action(btn:HTMLElement) {
 }
 document.addEventListener('click',ev=>{
   const btn=(ev.target as HTMLElement).closest<HTMLElement>('[data-act]')
-  if(btn) action(btn)
+  if(btn) try {action(btn)} catch(error){errorText(error)}
 })
+function studioSubmit(form:HTMLFormElement){
+  const data=new FormData(form),id=form.dataset.id||''
+  const get=(k:string)=>String(data.get(k)||'').trim()
+  const amount=(k:string)=>/^\d+(?:[.,]\d+)?$/.test(get(k))?Number(get(k).replace(',','.')):NaN
+  let created:Item|undefined
+  change(s=>{
+    const x=s.extras
+    switch(form.id){
+      case 'evening':{
+        const answers=data.getAll('answer').map(v=>String(v).trim()),scores=data.getAll('score').map(Number)
+        if(!answers.some(Boolean)&&!scores.some(Boolean)) throw Error('Add a rating or write a thought.')
+        x.evenings=x.evenings.filter(v=>v.date!==id)
+        x.evenings.push({date:id,answers,scores})
+        break
+      }
+      case 'priorities':
+        x.priorities=x.priorities.filter(v=>v.date!==id)
+        if(get('priorities')) x.priorities.push({date:id,text:get('priorities')})
+        break
+      case 'start-focus':chosen=get('activity');focus(s,'start',chosen);break
+      case 'metric':setMetric(s,{item:id,current:amount('current'),target:amount('target'),unit:get('unit')});break
+      case 'idea':{
+        const text=get('text'),category=get('category')
+        if(!text) throw Error('Write a thought first.')
+        const old=x.ideas.find(v=>v.id===id)
+        if(old) Object.assign(old,{text,category})
+        else x.ideas.unshift({id:uid(),text,category,date:today})
+        filter=''
+        break
+      }
+      case 'convert':created=convert(s,id,get('parent'));break
+    }
+  })
+  resetPanels()
+  if(created){
+    pv=newPlanView(state(),created.year)
+    page='plan';render();openItem(created)
+  }else render()
+}
 document.addEventListener('submit',ev=>{
   ev.preventDefault()
   const form=ev.target as HTMLFormElement
+  if(form.matches('.st-form, #start-focus')){
+    try {studioSubmit(form)} catch(error){errorText(error)}
+    return
+  }
   if(form.id==='guide') {saveEditor(form);advance()}
   if(form.id==='edit') {
     saveEditor(form)
@@ -589,6 +820,17 @@ document.addEventListener('input',ev=>{
 })
 document.addEventListener('change',ev=>{
   const field=ev.target as HTMLInputElement
+  if(field.id==='st-mode'||field.id==='st-motion'){
+    change(s=>{
+      if(field.id==='st-mode') s.extras.mode=field.value
+      else s.extras.motion=field.checked
+    })
+    applyTheme(state())
+  }
+  if(field.id==='insight-month'&&validDay(field.value+'-01')&&field.value<=today.slice(0,7)){
+    month=field.value;render()
+  }
+  if(field.name==='activity') chosen=field.value
   if(field.id==='journal-month') {
     journalDay(inMonth(journal.date,field.value,today),'#journal-month')
     return
@@ -656,6 +898,7 @@ document.addEventListener('focusout',ev=>{
   if((ev.target as HTMLElement).id==='journal-note') store.saveNow()
 })
 document.addEventListener('keydown',ev=>{
+  if(ev.key==='Escape'&&!sheet.open) leaveFullscreen()
   const el=ev.target as HTMLElement
   const offsets:Record<string,number>={ArrowRight:7,ArrowLeft:-7,ArrowDown:1,ArrowUp:-1}
   if(ev.key==='Escape' && !sheet.open && pv.editor) close()
@@ -686,11 +929,17 @@ document.addEventListener('keydown',ev=>{
     $(`[data-block="${block}"][data-pos="${(y%3)*3+x%3}"]`)?.focus()
   }
 })
-window.addEventListener('beforeunload',event=>{if(store?.pending||store?.failure)event.preventDefault()})
+window.addEventListener('beforeunload',event=>{
+  vault?.flush()
+  if(store?.pending||store?.failure||vault?.pending) event.preventDefault()
+})
 function clock() {
   const now=localDay()
+  if(page==='home' && $('#free-now')) $('#free-now').textContent=time(remaining(state(),now)*60000)
   if(now===today || !store || sheet.open || $('form :focus, #journal-search:focus')) return
   if(day===today) day=now
+  if(report===today) report=now
+  if(month===today.slice(0,7)) month=now.slice(0,7)
   if(journal.date===today || journal.date>now) journal.date=now
   if(gv.year===yearOf(today)) gv.year=yearOf(now)
   today=now
@@ -698,7 +947,7 @@ function clock() {
 }
 async function sync(manual=false) {
   const ready=()=>!!store && !store.pending && !store.failure && !sheet.open &&
-    !pv.editor && !document.hidden && !$('#guide :focus, #journal-form :focus, #journal-search:focus, #journal-month:focus')
+    !pv.editor && !document.hidden && !$('form :focus, #insight-month:focus, #journal-search:focus, #journal-month:focus')
   if(!cloud || polling || !ready()){
     if(manual) message('Finish editing and saving before syncing.')
     return
@@ -709,13 +958,15 @@ async function sync(manual=false) {
     syncIssue=''
     if(next){
       store.committed=store.value=next
+      vault.record(next,'From account')
       pv=newPlanView(next,pv.year)
       render()
       message('Updated from another device')
-    }else if(manual) message('Up to date')
+    }else if(manual) message(syncText())
   } catch {
     syncIssue='Sync paused'
-    if(manual) message('Check your connection and sign-in.')
+    if(cloud.stale) message('Versions differ. Open Settings to recover.')
+    else if(manual) message('Check your connection and sign-in.')
   } finally {
     polling=false
     for(const note of $$('.local-state')) note.textContent=syncText()
@@ -723,13 +974,33 @@ async function sync(manual=false) {
 }
 async function init() {
   if(remote) cloud=new Cloud()
-  const repo=cloud||await connect()
+  const payload=seed?.textContent?JSON.parse(seed.textContent):null
+  const initial=payload?{id:payload.id,value:parseBackup(payload.raw)}:seed?{id:'rescue',value:blank()}:undefined
+  const repo=cloud||await connect(initial).catch(error=>{
+    if(!seed) throw error
+    volatile=true
+    return {read:async()=>initial?.value||blank(),write:async()=>{}}
+  })
   const s=await repo.read()
+  vault=new Vault(cloud?'account:'+cloud.owner:initial?'file:'+initial.id:'local')
+  await vault.open().catch(()=>vault.warning='Device history unavailable. Download a backup.')
   store=new Workspace(repo,s)
+  store.onCommit=value=>{
+    vault.record(value)
+    if(document.hidden) vault.flush()
+  }
+  vault.record(s,'Opened')
   store.onStatus=updateStatus
   pv=newPlanView(s,s.preferences.lastYear)
-  page=s.preferences.visited?'today':'plan'
+  page=s.preferences.visited?'home':'plan'
   render()
+  if(!seed && 'serviceWorker' in navigator && window.top===window)
+    void navigator.serviceWorker.register('./sw.js').catch(()=>message('Offline app unavailable. Download a portable copy.'))
+  if(cloud?.queued) void sync()
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)vault.flush()})
+  setInterval(()=>{
+    if(vault.folder && Date.now()-vault.last>=3600000 && !store.pending && !store.failure && !cloud?.stale) void vault.save(store.value)
+  },3600000)
   if(cloud){
     if(cloud.drafts().length) message('Unfinished saves found in Settings → Recovery copies')
     setInterval(()=>void sync(),15000)
@@ -741,6 +1012,7 @@ async function init() {
   }
   if(!s.preferences.visited) change(d=>d.preferences.visited=true)
   setInterval(clock,30000)
+  setInterval(tick,1000)
   window.addEventListener('focus',clock)
 }
 init().catch(error=>{
