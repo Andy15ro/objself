@@ -53,12 +53,17 @@ test('portable HTML preserves all data and runs with no host or account',async()
       }
       const click=(act,info={})=>handlers.click({target:{closest:()=>({dataset:{act,...info}})}})
       const nav=page=>click('nav',{page})
-      for(const page of ['today','journal','weekact','plan','progress','insights','review','focus','ideas','home']){
+      for(const page of ['today','journal','weekact','plan','progress','insights','review','focus','ideas','smart','audit','life','home']){
         nav(page)
         if(!app.innerHTML.includes('<main class="'+page+'">'))throw Error('Missing view '+page)
       }
       click('settings')
       if(!sheet.innerHTML.includes('Restore from backup')) throw Error('Missing restore action')
+      nav('life')
+      for(const [id,title] of ['Life Balance','Year in Pixels','Milestones','Bad habits','Levels & rewards'].entries()){
+        click('z-tab',{id:String(id)})
+        if(!app.innerHTML.includes(title))throw Error('Missing view '+title)
+      }
       nav('ideas')
       handlers.submit({preventDefault(){},target:{id:'idea',matches:()=>true,dataset:{},values:new Map([['text','Offline edit'],['category','Idea']])}})
       if(!app.innerHTML.includes('Offline edit'))throw Error('Offline edit failed')

@@ -5,6 +5,10 @@ export const $ = <T extends HTMLElement = HTMLElement>(q:string, root:ParentNode
 export const $$ = <T extends HTMLElement = HTMLElement>(q:string, root:ParentNode=document) => Array.from(root.querySelectorAll<T>(q))
 export const escape = (v:string) => v.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;")
 const paths:Record<string,string> = {
+  spark:'M10 3L12.4 9.6L19 12L12.4 14.4L10 21L7.6 14.4L1 12L7.6 9.6ZM19 2V8M16 5H22M20 17V21M18 19H22',
+  trend:'M3 19H21M3 5V19M6 14L11 9L14 12L21 5M16 5H21V10',
+  audit:'M4 5H20M4 12H20M4 19H20M7 3V7M17 10V14M11 17V21',
+  heart:'M12 21L3.5 12C-2 4 8 0 12 7C16 0 26 4 20.5 12Z',
   book:'M12 6C9 4 5 4 2 5V19C5 18 9 18 12 20C15 18 19 18 22 19V5C19 4 15 4 12 6ZM12 6V20M6 9L8 9.5M6 13L8 13.5M16 9.5L18 9M16 13.5L18 13',
   pen:'M4 20L5 15L16 4Q17.5 2.5 19.5 4.5Q21.5 6.5 20 8L9 19L4 20ZM14 6L18 10M13 20H21',
   journalCalendar:'M6 4H18Q21 4 21 7V18Q21 21 18 21H6Q3 21 3 18V7Q3 4 6 4ZM7 2V6M17 2V6M3 9H21M8 13H9M12 13H13M16 13H17M8 17H9M12 17H13',

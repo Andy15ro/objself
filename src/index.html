@@ -10,11 +10,15 @@
   <link rel="apple-touch-icon" href="./icon-192.png">
   <link rel="stylesheet" href="./style.css">
   <link rel="stylesheet" href="./studio.css">
+  <link rel="stylesheet" href="./plus.css">
   <script type="module" src="./app.js"></script>
 </head>
 <body>
   <div id="app"><p class="loading">Opening Objself…</p></div>
   <dialog id="sheet" aria-labelledby="sheetTitle"></dialog>
+  <dialog id="gate" aria-label="Unlock Objself"></dialog>
+  <button id="reminder" data-act="z-dismiss" hidden></button>
+  <section id="paper"></section>
   <div id="status" role="status" aria-live="polite"></div>
   <div id="tooltip" role="tooltip" hidden></div>
   <noscript>Objself needs JavaScript to save your plans on this device.</noscript>

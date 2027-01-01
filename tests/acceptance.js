@@ -391,7 +391,23 @@ async function run(){
   assert(find('[data-act=evening]').textContent.includes('Read'),'Evening saved')
   frame.style.width='360px'
   await wait(100)
-  for(const page of ['home','ideas','focus','insights','review']) {nav(page);fits()}
+  for(const page of ['home','ideas','focus','insights','review','smart','audit','life']) {nav(page);fits()}
+  click('[data-act=z-tab][data-id="1"]')
+  assert(all('.z-pixels button').length>=365,'Year pixels')
+  fits()
+  go('z-compact');fits()
+  click('[data-act=z-tab][data-id="3"]')
+  go('z-habit')
+  input('dialog [name=title]','Scrolling')
+  click('dialog [type=submit]')
+  go('z-mark')
+  input('dialog textarea','Tired')
+  click('dialog [type=submit]')
+  assert(find('.z-marks').textContent.includes('Tired'),'Habit recorded')
+  nav('smart');go('z-plan')
+  input('dialog [name=gap]','10')
+  click('dialog [type=submit]')
+  assert(find('.smart').textContent.includes('10 min between'),'Smart day preferences')
   pass('Dashboard, Focus, Brain Dump, reviews and mobile reports')
   nav('journal')
   result.textContent='PASS · '+result.textContent

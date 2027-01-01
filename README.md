@@ -2,6 +2,38 @@
 
 Planificator personal în TypeScript, realizat cu ajutorul Codex, cu interfață în engleză. O bifă în lista zilei actualizează totalul general și toate calendarele legate de acel obiectiv sau de acea acțiune.
 
+## Planificarea zilei
+
+1. În **Smart Day** deschide rotița și alege intervalul de planificare, durata pauzelor și durata implicită a sarcinilor. Programul combină lista zilnică și Week-act. Pentru același element, intervalul din Week-act are prioritate. Activitățile fixe, inclusiv somnul peste miezul nopții, rămân pe loc. Două intervale fixe care se suprapun sunt semnalate.
+2. Glisează o activitate flexibilă pe alta sau folosește săgețile de pe telefon. **Plan from now** recalculează de la ora apăsării și salvează alegerea pentru ziua curentă. **Show full day** revine la programul complet. Ce nu încape apare în **Needs more time**.
+3. În meniul cu trei puncte setează efortul unei activități. Deschide **What now?** și introdu timpul disponibil și nivelul de efort. Recomandările respectă următorul interval fix.
+4. **Recovery plan** propune între una și trei sesiuni suplimentare pe zi pentru activitățile flexibile rămase deschise în ultimele 14 zile. Selectează ce vrei să programezi în următoarele șapte zile din același an. Istoricul inițial se păstrează.
+5. Folosește **Log time** pentru somn sau o activitate lucrată fără cronometru. În **Time Audit**, poți compara înregistrările cu ultima versiune Week-act din fiecare zi. Istoricul începe la prima deschidere a noii versiuni cu un plan Week-act. Zilele anterioare nu primesc retroactiv un program.
+
+## Analiză și personalizare
+
+- **My life → Balance** permite alegerea numelui, a activităților și a țintei săptămânale în minute pentru fiecare axă. Radarul compară timpul înregistrat de luni cu ținta fiecărui domeniu.
+- **Year in Pixels** afișează anul integral sau pe luni. Atinge o zi pentru detalii. În **Sleep activity**, selectează blocul folosit pentru somn. Pentru înregistrări manuale folosește data trezirii. Somnul selectat este exclus din orele de concentrare și din experiență.
+- **Milestones** împarte ținta numerică în luni și trimestre până la termen. Pentru 24 de cărți pe an rezultă două cărți pe lună și șase pe trimestru. Actualizează cantitatea din **Update**. Estimarea finalizării folosește ritmul de progres observat în cel puțin două zile.
+- **Bad habits** păstrează zilele în care un obicei nedorit a apărut și motivul opțional. Zilele nemarcate de la începutul urmăririi sunt considerate zile fără acel obicei. Poți elimina o înregistrare selectând data ei.
+- **Rewards** activează opțional nivelurile, medaliile, provocarea săptămânală și recompense cu un cost în XP. Revendicarea unei recompense scade soldul disponibil și păstrează nivelul.
+- **Personal insights** caută tipare în ultimele 90 de zile. Comparațiile între două grupe cer cel puțin trei observații de fiecare parte. Rezultatele sunt orientative.
+- **Ctrl+K** sau lupa găsește secțiuni, activități, idei și însemnări. În **Settings → Appearance & navigation** poți ascunde secțiuni și le poți schimba ordinea.
+
+## Alerte și exporturi
+
+În **Settings → Reminders**, alege orele, perioada de liniște și permisiunea pentru notificări pe fiecare dispozitiv. Alertele din aplicație necesită o pagină activă, deblocată, care poate rula cod la ora stabilită. Pentru un program separat, exportă din **Smart Day → Calendar file** șapte zile și importă fișierul ICS în calendarul telefonului. Este o copie a programului curent. Reimportul poate duplica evenimentele. [Documentația pentru notificări](https://developer.mozilla.org/en-US/docs/Web/API/ServiceWorkerRegistration/showNotification) descrie cerințele browserului.
+
+**Settings → Reports** generează Excel cu șapte foi sau CSV pentru o singură foaie. Pentru PDF alege foaia și **Print / Save as PDF**, apoi destinația PDF din dialogul sistemului. Rapoartele sunt pentru consultare. Folosește o copie completă la restaurare.
+
+## PIN și copii criptate
+
+- **Settings → Screen PIN** blochează interfața la pornire și după cinci minute de inactivitate. PIN-ul este local în profilul browserului și se setează separat pe fiecare dispozitiv. Datele din memoria browserului și fișierele JSON, HTML ori din dosarul automat rămân în clar.
+- **Download encrypted backup** salvează un fișier `.objself` protejat printr-o parolă separată de minimum 12 caractere. Păstreaz-o în siguranță. Nu există recuperare a parolei. **Restore from backup** verifică și decriptează fișierul înainte de previzualizare. Implementarea folosește Web Crypto cu [AES-GCM](https://developer.mozilla.org/en-US/docs/Web/API/AesGcmParams) și [PBKDF2-HMAC-SHA-256](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html) cu 600.000 de iterații.
+- **Connect WebDAV backup** trimite copii criptate într-un dosar HTTPS privat ales de tine. Introdu adresa dosarului, utilizatorul, parola de aplicație a serviciului și o parolă separată pentru fișier. Conexiunea este opțională. Browserul trimite datele direct către serverul indicat. Configurația permite conexiuni HTTPS către furnizorul ales. Acesta trebuie să accepte [CORS](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS) pentru originea aplicației, GET, PUT, OPTIONS, Authorization și Content-Type, fără redirecționări.
+- După conectare, aplicația încarcă fișierul, îl citește din nou și verifică integritatea. Salvările din acea filă actualizează copia zilei. La reconectare se creează alt fișier. Datele de conectare sunt păstrate numai în memoria filei. După închidere sau reîncărcare, reconectează serviciul. La recuperare descarcă fișierul din WebDAV și importă-l în aplicație. Sincronizarea dintre telefon și PC rămâne separată.
+- Dacă trec peste șapte zile de la prima utilizare sau de la ultima copie externă cunoscută pe dispozitiv, apare un avertisment. Pentru descărcările manuale se poate urmări doar inițierea descărcării. Verifică dacă fișierul a fost salvat.
+
 ## Păstrează o copie în afara Netlify
 
 1. Înainte de actualizare, deschide site-ul actual, așteaptă **Synced to account** și alege **Settings → Download JSON backup**. Păstrează fișierul într-un dosar privat din afara proiectului Git.

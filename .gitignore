@@ -11,6 +11,11 @@ hosted/
 .browser-build/
 .env*
 Objself-*.json
+Objself-*.objself
+Objself-*.csv
+Objself-*.xlsx
+Objself-*.ics
+Objself-*.pdf
 Objself-*.html
 Objself-*/
 *.zip

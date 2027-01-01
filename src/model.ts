@@ -4,6 +4,8 @@ import { weekBudget } from './budget.ts'
 import type { WeekBlock } from './budget.ts'
 import {defaults,validateExtras} from './extras.ts'
 import type {Extras,Removed} from './extras.ts'
+import {newPlus,upgrade,validatePlus} from './plus.ts'
+import type {Plus} from './plus.ts'
 
 export type Kind = 'ambition'|'goal'|'action'
 export type Timing = {start:string,end:string} | {minutes:number}
@@ -18,6 +20,7 @@ export type JournalEntry = {date:Day, score:number|null, note:string}
 export const noteLimit=10000
 export type Tracker = {id:string, item:string, title:string, color:string, hidden:boolean}
 export type State = {
+  plus:Plus
   extras:Extras
   plans: {year:number}[], items:Item[], rules:Rule[], skips:Mark[],
   completions:Mark[], orders:{date:Day, ids:string[]}[], trackers:Tracker[],
@@ -27,6 +30,7 @@ export const slots = [0,1,2,3,5,6,7,8]
 export const allDays = sequence(7)
 export const uid = () => crypto.randomUUID() as string
 export const blank = ():State => ({
+  plus:newPlus(),
   extras:defaults(),
   plans:[], items:[], rules:[], skips:[], completions:[], orders:[], trackers:[],
   weekAct:[], journal:[], preferences:{visited:false,lastYear:yearOf(localDay())+1}
@@ -194,10 +198,11 @@ export function parseBackup(raw:string):State {
   if(s && s.weekAct===undefined) s.weekAct=[]
   if(s && s.journal===undefined) s.journal=[]
   if(s && s.extras===undefined) s.extras=defaults()
+  if(s) upgrade(s)
   obj(s,Object.keys(blank()).join(' '))
   obj(s.preferences,'visited lastYear')
   check(typeof s.preferences.visited==='boolean' && year(s.preferences.lastYear))
-  for (const [k,v] of Object.entries(s)) if(k!=='preferences' && k!=='extras') check(Array.isArray(v))
+  for (const [k,v] of Object.entries(s)) if(!['preferences','extras','plus'].includes(k)) check(Array.isArray(v))
   for(const p of s.plans) { obj(p,'year'); check(year(p.year)) }
   unique(s.plans.map(p=>p.year))
   const items = new Map(s.items.map(i=>[i.id,i]))
@@ -279,6 +284,7 @@ export function parseBackup(raw:string):State {
     else if(row.kind==='weekAct') block(row.value)
     else validateExtras({...s,extras:{...defaults(),[row.kind]:[row.value]}},fail)
   })
+  validatePlus(s,timingValid)
   return s
 }
 

@@ -1,5 +1,13 @@
 # Raport de verificare Objself
 
+## Smart Day, My life, Time Audit și exporturi
+
+Am verificat cu date fictive migrarea formatului anterior, programarea lângă intervale fixe, reorganizarea zilei, filtrarea după energie, reprogramarea selectivă, versiunile Week-act și estimările pentru obiective. Testele acoperă anii bisecți, scorurile radar, obiceiurile, experiența, alertele, fișierele de calendar, exporturile și datele introduse de utilizator.
+
+Am testat decriptarea corectă și respingerea unei parole greșite sau a unui fișier deteriorat. Verificarea WebDAV folosește un serviciu simulat. Fișierul Excel de test a trecut verificarea ZIP și parsarea XML a tuturor celor 11 componente. Testul portabil execută modulele aplicației în Node cu o simulare minimală a interfeței.
+
+Rămân de confirmat vizual aspectul pe dispozitive reale, permisiunile notificărilor, integrarea cu un server WebDAV configurat de proprietar, importul în calendar și dialogul de tipărire PDF. Datele personale din producție nu au fost accesate.
+
 ## Dashboard și recuperare independentă de host
 
 Cele 38 de teste automate Node au trecut. Pentru recuperare am folosit date fictive, o conexiune întreruptă simulată, două versiuni divergente și un dosar simulat. Am verificat citirea fișierelor datate, importul HTML și JSON, migrarea datelor vechi și respingerea copiilor invalide. Am încărcat modulele incluse în HTML într-un proces Node separat cu DOM minimal, fără rețea, autentificare sau IndexedDB. Am verificat navigarea, o editare și disponibilitatea fișierelor aplicației din cache-ul simulat.

@@ -3,10 +3,11 @@ import type {WeekBlock} from './budget.ts'
 import {validDay,weekday} from './dates.ts'
 
 export const pages={home:'Dashboard',today:'Today',weekact:'Week-act',plan:'Year plan',journal:'Journal',
-  focus:'Focus',insights:'Insights',review:'Weekly review',progress:'Progress',ideas:'Brain Dump'}
+  focus:'Focus',insights:'Insights',review:'Weekly review',progress:'Progress',ideas:'Brain Dump',
+  smart:'Smart Day',audit:'Time Audit',life:'My life'}
 export type Page=keyof typeof pages
 export const pageIcons:Record<Page,string>={home:'target',today:'calendar',weekact:'donut',plan:'grid',
-  journal:'book',progress:'bars',focus:'clock',insights:'bars',review:'week',ideas:'note'}
+  journal:'book',progress:'bars',focus:'clock',insights:'trend',review:'week',ideas:'note',smart:'spark',audit:'audit',life:'heart'}
 export const categories=['Idea','Shopping','Project','Reading','Learning','Other']
 export type Idea={id:string,date:string,text:string,category:string}
 export type Evening={date:string,answers:string[],scores:number[]}

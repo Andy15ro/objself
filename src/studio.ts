@@ -1,4 +1,5 @@
 import type {State} from './model.ts'
+import {launch,personal,tool} from './views.ts'
 import {checked,checklist,getItem,timeLabel,position,slots} from './model.ts'
 import {heading,option,button,ib,idAttr,icon,escape as e} from './ui.ts'
 import {months,weekdays,formatDay,shift,weekday,yearOf,sequence} from './dates.ts'
@@ -18,7 +19,7 @@ const submit=(label:string)=>`<p class="form-error" role="alert"></p><button cla
 const metric=(label:string,value:string|number,sub:string)=>`<div class="st-stat"><span>${label}</span><strong>${value}</strong><small>${sub}</small></div>`
 const stats=(...blocks:string[])=>`<div class="st-stats">${blocks.join('')}</div>`
 const start=(key:string,label:string)=>ib('focus-pick','Focus on '+label,'clock',idAttr(key),'st-watch')
-export const allPages=(s:State)=>heading('All sections')+`<div class="st-pages">${s.extras.order.map(k=>nav(k)).join('')}</div>`
+export const allPages=(s:State)=>heading('All sections')+`<div class="st-pages">${s.extras.order.filter(k=>!s.plus.hidden.includes(k)).map(k=>nav(k)).join('')}</div>`
 
 export function dashboard(s:State,d:string){
   const y=yearOf(d),rows=historyRows(s,d),record=discipline(rows,d)
@@ -32,6 +33,7 @@ export function dashboard(s:State,d:string){
   const sunday=weekday(d)===6
   return head('Dashboard',formatDay(d),nav('focus','Focus mode','primary'))+`
   <div class="st-stack">
+    ${launch(s,d)}
     <section class="st-hero">
       <div class="st-ring" style="--pct:${rate}%"><strong>${rate}%</strong></div>
       <div><span class="st-kicker">Daily progress</span><h2>${list.length?done+' of '+list.length+' complete':'A clear schedule'}</h2>
@@ -66,7 +68,7 @@ export function focusPage(s:State,d:string,chosen:string){
   for(const i of s.items.filter(i=>!i.archived&&i.kind!=='ambition').sort((a,b)=>Math.abs(a.year-yearOf(d))-Math.abs(b.year-yearOf(d))))
     if(!targets.has('a/'+i.id)) targets.set('a/'+i.id,i.title+' · '+i.year)
   const logs=x.sessions.slice().reverse()
-  return head('Focus','Time tracker',ib('fullscreen','Toggle fullscreen','expand','','outline'))+`<div class="st-stack">
+  return head('Focus','Time tracker',`<div class="st-actions">${tool('log','Log time','plus')}${ib('fullscreen','Toggle fullscreen','expand','','outline')}</div>`)+`<div class="st-stack">
     <section class="st-focus card">
       <span class="eyebrow">${t?t.started?'In focus':'Paused':'Ready when you are'}</span>
       <strong class="st-clock" data-timer>${clockText(t?elapsed(t):0)}</strong>
@@ -101,7 +103,8 @@ export function insights(s:State,month:string,today:string){
       ${card('On high-rated days',highs.slice(0,6).map(r=>row(e(r.i.title),`<small>${r.high} / ${r.rated} days</small>`)).join('')+
         '<p>Days rated 8–10 out of rated days you completed each activity. These are associations only.</p>')}
     </div>
-    ${card('Week-act vs Focus',`<p>Current weekly plan applied to the selected month through today. Only finished sessions count as logged.</p>${compareTable(v.compare)}`)}
+    ${personal(s,today)}
+    ${card('Week-act vs logged time',`<p>Saved plans through today, compared with finished timers and manual logs.</p>${compareTable(v.compare)}`,nav('audit','Time Audit','plain'))}
     ${card('Personal records · '+y,`<p>Through today. Unscheduled days and planned breaks preserve streaks. Today can still be completed.</p>${v.items.filter(r=>r.record.total).map(({i,record:r})=>
       row(`<strong>${e(i.title)}</strong><p>${r.done} completions · ${r.rate}% consistency</p>`,`<div class="st-right"><b>${r.current} in a row</b><p>Best · ${r.best}</p></div>`)).join('')||empty('Schedule an activity to start a streak.')}`)}
   </div>`
@@ -170,8 +173,8 @@ export function appearance(s:State){
     <label>Display<select id="st-mode">${['light','dark','auto'].map(k=>option(k,k==='auto'?'System':k[0].toUpperCase()+k.slice(1),x.mode===k)).join('')}</select></label>
     <div class="st-actions">${['forest','ocean','plum','clay'].map(k=>button('accent',k,'',idAttr(k)+` aria-pressed="${k===x.accent}" data-accent="${k}"`,'outline st-color')).join('')}</div>
     <label class="row"><input type="checkbox" id="st-motion" ${x.motion?'checked':''}> Subtle animations</label>
-    <p>The first four sections appear in the bottom bar on your phone.</p>
-    <div>${x.order.map((k,i)=>row(`${icon(pageIcons[k],18)} &nbsp; ${pages[k]}`,`<div class="row tight">${ib('nav-up','Move '+pages[k]+' up','up',idAttr(k)+(i?'':' disabled'))}
+    <p>The first four visible sections appear on your phone. Hidden sections are still available in search.</p>
+    <div>${x.order.map((k,i)=>row(`${icon(pageIcons[k],18)} &nbsp; ${pages[k]}`,`<div class="row tight">${k==='home'?'':ib('z-visible',(s.plus.hidden.includes(k)?'Show ':'Hide ')+pages[k],s.plus.hidden.includes(k)?'hide':'eye',idAttr(k))}${ib('nav-up','Move '+pages[k]+' up','up',idAttr(k)+(i?'':' disabled'))}
       ${ib('nav-down','Move '+pages[k]+' down','down',idAttr(k)+(i===x.order.length-1?' disabled':''))}</div>`)).join('')}</div>
     ${button('close','Done','check','','primary')}</div>`
 }

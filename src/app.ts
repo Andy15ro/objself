@@ -4,6 +4,8 @@ import { getItem, active, slots, uid, addItem, archive, copyPlan, schedule, togg
   checked, reorder, parseBackup, backup, position, writeEntry, noteLimit, remove, recoverItem, blank } from './model.ts'
 import {Vault,template,portable,folderSupported,readCopy} from './vault.ts'
 import {pages,pageIcons} from './extras.ts'
+import {remember} from './plus.ts'
+import {Hub} from './hub.ts'
 import type {Page} from './extras.ts'
 import {dashboard,focusPage,insights,reviewPage,ideasPage,allPages,bin,appearance,eveningForm,priorityForm,ideaForm,convertForm,metricForm} from './studio.ts'
 import {focus,clockText,elapsed,convert,setMetric,monday,remaining,time} from './stats.ts'
@@ -20,6 +22,7 @@ import { journalPage, journalStatus, refreshJournal, journalList, entryAt, compl
 import type { JournalView } from './journal.ts'
 
 let vault:Vault
+let hub:Hub
 const seed=$('#seed')
 function portableShell(){
   if(!seed) return ''
@@ -65,7 +68,7 @@ const syncText=()=>store.pending?'Saving…':store.failure?'Changes pending':clo
   (cloud.sessionExpired?'Sign in again':cloud.stale?'Versions differ':cloud.queued?'Offline · edits queued':cloud.offline?'Offline':
     cloud.cacheIssue?'Check offline copy':syncIssue||'Synced to account'):volatile?'Temporary · export edits':seed?'Portable · saved locally':'Stored on this device'
 const state=()=>store.value
-const change=(fn:(s:State)=>void)=>store.change(fn)
+const change=(fn:(s:State)=>void)=>store.change(d=>{fn(d);remember(d,today)})
 function message(text:string) {
   const box=$('#status')
   clearTimeout(toastTimer)
@@ -95,18 +98,21 @@ function updateStatus() {
 function render() {
   const s=state()
   applyTheme(s)
-  const nav=s.extras.order.map((p,i)=>`<button data-act="nav" data-page="${p}" class="${i>3?'st-secondary':''}" ${p===page?'aria-current="page"':''}>${icon(pageIcons[p],21)}${pages[p]}</button>`).join('')+
-    `<button data-act="all-pages" class="st-more" ${s.extras.order.indexOf(page)>3?'aria-current="page"':''}>${icon('more',21)}More</button>`
+  const visible=s.extras.order.filter(p=>!s.plus.hidden.includes(p))
+  const nav=visible.map((p,i)=>`<button data-act="nav" data-page="${p}" class="${i>3?'st-secondary':''}" ${p===page?'aria-current="page"':''}>${icon(pageIcons[p],21)}${pages[p]}</button>`).join('')+
+    `<button data-act="all-pages" class="st-more" ${visible.indexOf(page)>3?'aria-current="page"':''}>${icon('more',21)}More</button>`
   document.title=(page==='today' && weekly?'Week':pages[page])+' · Objself'
   const oldWidth=$<HTMLElement>('.bar i')?.style.width
+  const railScroll=$('.rail nav')?.scrollTop||0
   const screen=page==='home'?dashboard(s,today):page==='focus'?focusPage(s,today,chosen):page==='review'?reviewPage(s,report,today):
     page==='ideas'?ideasPage(s,filter):page==='insights'?insights(s,month,today):
     page==='plan'?plan(s,pv):page==='today'?todayPage(s,day,today,weekly):
-    page==='weekact'?weekActPage(s):page==='journal'?journalPage(s,journal,today,store.pending):progress(s,gv,today)
-  app.innerHTML=`<div class="rail">${brand}<nav aria-label="Main">${nav}</nav>
+    page==='weekact'?weekActPage(s):page==='journal'?journalPage(s,journal,today,store.pending):page==='progress'?progress(s,gv,today):hub.screen(page,today)
+  const topTools=ib('z-find','Find anything · Ctrl K','search')+(hub.lock.active?ib('z-lock','Lock now','device'):'')
+  app.innerHTML=`<div class="rail">${brand}<div class="z-rail">${topTools}${ib('z-now','What now?','spark')}</div><nav aria-label="Main">${nav}</nav>
     <div class="rail-foot">${button('settings','Settings','gear','','plain')}
     <div>${icon(cloud?'check':'device',16)}<span class="local-state" role="status">${syncText()}</span></div></div></div>
-    <div class="mobile top">${brand}${cloud?`<span class="local-state">${syncText()}</span>`:''}${ib('settings','Settings','gear')}</div>
+    <div class="mobile top">${brand}${cloud?`<span class="local-state">${syncText()}</span>`:''}${topTools}${ib('settings','Settings','gear')}</div>
     <main class="${page==='today' && weekly?'weekly':page}">
     ${seed?`<div class="st-banner">${rowPortable()}</div>`:''}
     <button class="st-warning" data-act="settings" hidden></button>
@@ -116,6 +122,16 @@ function render() {
       <p class="st-backup-state">${vault.folder?e(folderText()):'Save your data and the app together, even if you change hosts.'}</p></div>
       <div class="st-actions">${button('portable','Save portable copy','download','','outline small')}${ib('settings','Backup settings','gear')}</div></section>`:''}</main>`
   tick()
+  const rail=$('.rail nav')
+  if(rail&&!mobile.matches){
+    rail.scrollTop=railScroll
+    const active=$('[aria-current]',rail)
+    if(active){
+      const bounds=rail.getBoundingClientRect(),at=active.getBoundingClientRect()
+      if(at.top<bounds.top)rail.scrollTop-=bounds.top-at.top
+      else if(at.bottom>bounds.bottom)rail.scrollTop+=at.bottom-bounds.bottom
+    }
+  }
   if(page==='progress') for(const sc of $$('.heat-scroll')) sc.scrollLeft=gv.scroll
   if(oldWidth && $('.bar i') && s.extras.motion && !matchMedia('(prefers-reduced-motion: reduce)').matches)
     $('.bar i').animate([{width:oldWidth},{width:$('.bar i').style.width}],{duration:280,easing:'ease-out'})
@@ -126,6 +142,7 @@ function rowPortable(){
     <p>Edits do not change this HTML file. Save a JSON copy for your next move.</p>${button('export','Save JSON','download','','outline small')}`
 }
 function tick(){
+  hub.tick(today)
   const t=state().extras.timer
   if(t) for(const label of $$('[data-timer]')) label.textContent=clockText(elapsed(t))
   const folder=$('#folder-status')
@@ -134,7 +151,7 @@ function tick(){
   const alert=$('.st-warning')
   if(alert) {
     const warning=cloud?.stale?'Versions differ. Open Settings to choose a copy.':cloud?.cacheIssue?'Offline copy needs attention.':
-      vault.warning||(vault.status==='Writing backup…'?'':vault.status)||(cloud?.queued?'Offline changes are saved on this device.':'')
+      vault.warning||(vault.status==='Writing backup…'?'':vault.status)||hub.warning()||(cloud?.queued?'Offline changes are saved on this device.':'')
     alert.hidden=!warning
     alert.textContent=warning
   }
@@ -348,10 +365,11 @@ function saveTracker(form:HTMLFormElement) {
   render()
   message('Tracker saved')
 }
-function saveFile(raw:string,name:string,type:string) {
+function saveFile(raw:string|Uint8Array,name:string,type:string) {
   const url=URL.createObjectURL(new Blob([raw],{type}))
   const anchor=document.createElement('a')
   anchor.href=url;anchor.download=name;anchor.click()
+  if(name.endsWith('.html')||name.endsWith('.json'))hub.stamp()
   setTimeout(()=>URL.revokeObjectURL(url),2000)
 }
 function download(value:State, prefix='Objself') {
@@ -398,6 +416,7 @@ function settings() {
       <p>To move an existing plan here, download its JSON backup on the original device and restore it below.</p>`:
       '<p>Objself saves your data in this browser. Download a backup before clearing site data or moving to a new device.</p>'}</div>
     ${button('appearance','Appearance & navigation','gear','','outline')}
+    ${hub.tools()}
     ${cloud?`${cloud.sessionExpired?'<a class="btn primary" href="/login">Sign in again</a>':button('sync','Sync now','loop','','outline')}
       ${cloud.stale?`<p role="alert">Your device and account differ. Download your edits first.</p>${button('resolve','Compare recovery options','copy','','outline')}`:''}
       ${button('trust',cloud.trusted?'Disable offline access':'Enable offline access','device','','outline')}
@@ -405,7 +424,7 @@ function settings() {
     ${button('history','Recovery copies','clock','','outline')}
     ${button('bin','Trash & archives','trash','','outline')}
     <h3>Independent backups</h3>
-    <p>Keep a copy outside your hosting account. Files contain your full journal in plain text. Store them privately.</p>
+    <p>Keep a copy outside your hosting account. The JSON, folder and portable files below contain your journal in plain text. Store them privately.</p>
     ${seed?'<p>Local edits stay in this browser. Download a fresh copy before moving to another device.</p>':''}
     ${button('portable','Download portable app with data','device','','primary')}
     ${button('export','Download JSON backup','download','','outline')}
@@ -414,8 +433,8 @@ function settings() {
       ${button('forget-folder','Disconnect folder','close','','plain')}`:`${button('folder','Choose automatic backup folder','archive','','outline')}
       <p>Creates a private subfolder with one JSON per day, updated after changes while this app is open and permission is active. Choose a folder you also back up elsewhere.</p>`:
       '<p>Automatic folder backups need a supported desktop browser. On this device download copies manually.</p>'}
-    <label class="btn outline file">${icon('upload',18)}Restore from backup<input type="file" id="import" accept=".json,.html,application/json,text/html"></label>
-    <p>Choose an Objself JSON or a portable HTML. Only the data saved at export will be restored.</p>
+    <label class="btn outline file">${icon('upload',18)}Restore from backup<input type="file" id="import" accept=".json,.html,.objself,application/json,text/html"></label>
+    <p>Choose an encrypted .objself file, JSON or portable HTML. Only the data saved at export will be restored.</p>
     ${seed?'':'<p>Install via your browser menu. On iPhone, use Share → Add to Home Screen.</p>'}
     <p id="file-error" role="alert"></p></div>`)
 }
@@ -455,7 +474,10 @@ async function loadFile(input:HTMLInputElement) {
   const file=input.files?.[0]
   if(!file) return
   try {
-    const data=readCopy(await file.text())
+    const raw=await file.text()
+    if(!input.isConnected)return
+    if(file.name.toLowerCase().endsWith('.objself')||raw.startsWith('{"format":"Objself protected"')){hub.protectedFile(raw);return}
+    const data=readCopy(raw)
     if(!input.isConnected) return
     previewRestore(data,file.name)
   } catch {
@@ -480,9 +502,11 @@ function confirmAction(title:string,details:string,act:string,label:string) {
 }
 function action(btn:HTMLElement) {
   const {act,id='',date='',block,pos}=btn.dataset
+  if(hub?.lock.locked)return
   if(act==='reload') {location.reload();return}
   const s=state(), ed=edit||pv.editor
   if(store.failure && !['retry','discard','draft-export','portable'].includes(act!)) return
+  if(act?.startsWith('z-')){hub.click(act.slice(2),id,date);return}
   switch(act) {
     case 'all-pages':modal(allPages(s));break
     case 'year-now':openPlan(yearOf(today));break
@@ -711,6 +735,7 @@ function action(btn:HTMLElement) {
     case 'restore':
       if(restore) {
         restore.preferences.visited=true
+        remember(restore,today)
         vault.record(state(),'Before restore')
         store.replace(restore,true)
         pv=newPlanView(restore,restore.preferences.lastYear)
@@ -769,6 +794,16 @@ function studioSubmit(form:HTMLFormElement){
 document.addEventListener('submit',ev=>{
   ev.preventDefault()
   const form=ev.target as HTMLFormElement
+  if(form.dataset.tool){
+    const submitter=form.querySelector<HTMLButtonElement>('[type=submit],button:not([type])')
+    if(submitter?.disabled)return
+    if(submitter)submitter.disabled=true
+    void hub.submit(form).catch(error=>{
+      const box=$('.form-error',form)
+      if(box)box.textContent=error instanceof Error?error.message:'Unable to complete this operation.'
+    }).finally(()=>{if(submitter)submitter.disabled=false})
+    return
+  }
   if(form.matches('.st-form, #start-focus')){
     try {studioSubmit(form)} catch(error){errorText(error)}
     return
@@ -795,6 +830,7 @@ document.addEventListener('submit',ev=>{
 })
 document.addEventListener('input',ev=>{
   const field=ev.target as HTMLInputElement
+  if(field.id==='z-search')hub.input(field)
   if(field.id==='journal-search') {
     journal.query=field.value
     $('#journal-list').innerHTML=journalList(state(),journal,today)
@@ -820,6 +856,7 @@ document.addEventListener('input',ev=>{
 })
 document.addEventListener('change',ev=>{
   const field=ev.target as HTMLInputElement
+  if(field.id.startsWith('z-'))hub.input(field)
   if(field.id==='st-mode'||field.id==='st-motion'){
     change(s=>{
       if(field.id==='st-mode') s.extras.mode=field.value
@@ -898,6 +935,11 @@ document.addEventListener('focusout',ev=>{
   if((ev.target as HTMLElement).id==='journal-note') store.saveNow()
 })
 document.addEventListener('keydown',ev=>{
+  if(hub?.lock.locked)return
+  hub?.activity()
+  if((ev.ctrlKey||ev.metaKey)&&ev.key.toLowerCase()==='k'&&hub&&!sheet.open&&!store.failure){
+    ev.preventDefault();hub.click('find');return
+  }
   if(ev.key==='Escape'&&!sheet.open) leaveFullscreen()
   const el=ev.target as HTMLElement
   const offsets:Record<string,number>={ArrowRight:7,ArrowLeft:-7,ArrowDown:1,ArrowUp:-1}
@@ -929,9 +971,29 @@ document.addEventListener('keydown',ev=>{
     $(`[data-block="${block}"][data-pos="${(y%3)*3+x%3}"]`)?.focus()
   }
 })
+document.addEventListener('pointerdown',()=>hub?.activity())
+document.addEventListener('dragstart',ev=>{
+  const slot=(ev.target as HTMLElement).closest<HTMLElement>('[data-move]')
+  if(!slot)return
+  hub.dragged=slot.dataset.move!
+  ev.dataTransfer?.setData('text/plain',hub.dragged)
+})
+document.addEventListener('dragover',ev=>{
+  if(hub?.dragged&&(ev.target as HTMLElement).closest('[data-move]'))ev.preventDefault()
+})
+document.addEventListener('drop',ev=>{
+  const slot=(ev.target as HTMLElement).closest<HTMLElement>('[data-move]')
+  if(hub?.dragged&&slot){
+    ev.preventDefault()
+    hub.move(hub.dragged,slot.dataset.move!)
+    hub.dragged=''
+  }
+})
+document.addEventListener('dragend',()=>{if(hub)hub.dragged=''})
+window.addEventListener('afterprint',()=>$('#paper')?.replaceChildren())
 window.addEventListener('beforeunload',event=>{
   vault?.flush()
-  if(store?.pending||store?.failure||vault?.pending) event.preventDefault()
+  if(store?.pending||store?.failure||vault?.pending||hub?.mirror.busy) event.preventDefault()
 })
 function clock() {
   const now=localDay()
@@ -943,10 +1005,11 @@ function clock() {
   if(journal.date===today || journal.date>now) journal.date=now
   if(gv.year===yearOf(today)) gv.year=yearOf(now)
   today=now
+  hub.rollover(now)
   render()
 }
 async function sync(manual=false) {
-  const ready=()=>!!store && !store.pending && !store.failure && !sheet.open &&
+  const ready=()=>!!store && !store.pending && !store.failure && !sheet.open && !hub.lock.locked &&
     !pv.editor && !document.hidden && !$('form :focus, #insight-month:focus, #journal-search:focus, #journal-month:focus')
   if(!cloud || polling || !ready()){
     if(manual) message('Finish editing and saving before syncing.')
@@ -959,6 +1022,7 @@ async function sync(manual=false) {
     if(next){
       store.committed=store.value=next
       vault.record(next,'From account')
+      hub.mirror.queue(next)
       pv=newPlanView(next,pv.year)
       render()
       message('Updated from another device')
@@ -985,19 +1049,29 @@ async function init() {
   vault=new Vault(cloud?'account:'+cloud.owner:initial?'file:'+initial.id:'local')
   await vault.open().catch(()=>vault.warning='Device history unavailable. Download a backup.')
   store=new Workspace(repo,s)
+  hub=new Hub({state,change,render,navigate,page:()=>page,modal,close:resetPanels,message,
+    download:saveFile,preview:previewRestore,settings,latest:()=>vault.last},vault.key)
   store.onCommit=value=>{
     vault.record(value)
+    hub.mirror.queue(value)
     if(document.hidden) vault.flush()
   }
   vault.record(s,'Opened')
   store.onStatus=updateStatus
   pv=newPlanView(s,s.preferences.lastYear)
   page=s.preferences.visited?'home':'plan'
+  hub.secure()
   render()
   if(!seed && 'serviceWorker' in navigator && window.top===window)
     void navigator.serviceWorker.register('./sw.js').catch(()=>message('Offline app unavailable. Download a portable copy.'))
   if(cloud?.queued) void sync()
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)vault.flush()})
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden){vault.flush();void hub.mirror.flush()}
+    else hub.tick(today)
+  })
+  window.addEventListener('online',()=>{
+    if(hub.mirror.active&&!store.failure&&!store.pending)hub.mirror.queue(state())
+  })
   setInterval(()=>{
     if(vault.folder && Date.now()-vault.last>=3600000 && !store.pending && !store.failure && !cloud?.stale) void vault.save(store.value)
   },3600000)
@@ -1010,7 +1084,7 @@ async function init() {
       else {clock();void sync()}
     })
   }
-  if(!s.preferences.visited) change(d=>d.preferences.visited=true)
+  if(!s.preferences.visited||(!s.plus.weeks.length&&s.weekAct.length)) change(d=>d.preferences.visited=true)
   setInterval(clock,30000)
   setInterval(tick,1000)
   window.addEventListener('focus',clock)

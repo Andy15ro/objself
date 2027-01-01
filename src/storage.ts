@@ -1,4 +1,5 @@
 import { blank } from './model.ts'
+import {upgrade} from './plus.ts'
 import type { State } from './model.ts'
 
 const keys = Object.keys(blank()) as (keyof State)[]
@@ -33,6 +34,7 @@ export async function connect(seed?:{id:string,value:State}):Promise<Repository>
         value.weekAct??=[]
         value.journal??=[]
         value.extras??=blank().extras
+        upgrade(value)
         resolve(value)
       }
       tx.onabort=()=>reject(tx.error)

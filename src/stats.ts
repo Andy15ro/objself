@@ -1,4 +1,5 @@
 import type {State} from './model.ts'
+import {auditRows} from './planner.ts'
 import type {Timer,Metric} from './extras.ts'
 import {getItem,uid,addItem,slots,position,active,checklist,checked,timeLabel} from './model.ts'
 import {localDay,shift,weekday,yearOf,sequence,last,pad} from './dates.ts'
@@ -166,7 +167,7 @@ export function monthStats(s:State,month:string,today:string){
     invested.set(id,(invested.get(id)||0)+f.ms)
   }
   const dates=sequence(31).map(n=>shift(month+'-01',n)).filter(d=>d.startsWith(month)&&d<=today)
-  return {weekdays,months,items,invested,compare:comparison(s,dates),total:fraction(counts)}
+  return {weekdays,months,items,invested,compare:auditRows(s,dates).rows,total:fraction(counts)}
 }
 export function remaining(s:State,today:string,now=new Date()){
   const budget=weekBudget(s.weekAct).days[weekday(today)]
