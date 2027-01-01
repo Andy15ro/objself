@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { workspaceAPI } from '../server/workspace.mjs'
-import { blank,backup,addItem,schedule,allDays,toggle,checked } from '../dist/model.js'
+import { blank,backup,addItem,schedule,allDays,toggle,checked,writeEntry } from '../dist/model.js'
 import { Cloud,SessionExpired,Outdated } from '../dist/cloud.js'
 import { Workspace } from '../dist/storage.js'
 
@@ -45,6 +45,40 @@ function plan(){
   s.preferences.visited=true
   return s
 }
+test('journal batches typing, keeps drafts and syncs edits and deletion without crossing accounts',async t=>{
+  const f=fixture(t)
+  const pc=new Cloud(),phone=new Cloud()
+  const ws=new Workspace(pc,await pc.read())
+  const date='2027-01-01'
+  for(const note of ['A','Am','Am citit.']) {
+    ws.change(s=>writeEntry(s,{date,note,score:8},date),500)
+  }
+  assert.equal(ws.pending,true)
+  assert.equal(pc.revision,0)
+  assert.equal(pc.drafts().length,0)
+  await phone.read()
+  assert.equal(phone.drafts()[0].value.journal[0].note,'Am citit.')
+  ws.saveNow()
+  await waitSaveFor(ws)
+  assert.equal(pc.revision,1)
+  assert.equal(f.drafts.size,0)
+  const next=await phone.poll(()=>true)
+  assert.deepEqual(next.journal,[{date,note:'Am citit.',score:8}])
+  writeEntry(next,{date,note:'Seară frumoasă',score:9},date)
+  await phone.write(next)
+  const fresh=await pc.poll(()=>true)
+  assert.deepEqual(fresh.journal,next.journal)
+  f.account('b')
+  assert.deepEqual((await new Cloud().read()).journal,[])
+  f.account('a')
+  const revised=new Workspace(pc,fresh)
+  revised.change(s=>writeEntry(s,{date,note:'',score:null},date),10)
+  await waitSaveFor(revised)
+  assert.deepEqual((await phone.poll(()=>true)).journal,[])
+  async function waitSaveFor(workspace) {
+    while(workspace.pending) await new Promise(resolve=>setTimeout(resolve,2))
+  }
+})
 test('PC → phone → PC sync, persistent reload, separate account',async t=>{
   const f=fixture(t)
   const pc=new Cloud(), phone=new Cloud()

@@ -29,8 +29,9 @@ export async function connect():Promise<Repository> {
       tx.oncomplete=()=>{
         revision=rev.result || 0
         const value=revision ? Object.fromEntries(rows.map(([k,r])=>[k,r.result])) as State : blank()
-        // Existing databases have no row for the undated week yet.
+        // Older databases may predate the undated week or journal.
         value.weekAct??=[]
+        value.journal??=[]
         resolve(value)
       }
       tx.onabort=()=>reject(tx.error)
@@ -61,6 +62,8 @@ export class Workspace {
   value:State
   committed:State
   pending=false
+  private timer?:ReturnType<typeof setTimeout>
+  private writing=false
   failure=''
   retryValue?:State
   repo:Repository
@@ -69,32 +72,47 @@ export class Workspace {
     this.repo=repo
     this.value=this.committed=initial
   }
-  change(fn:(draft:State)=>void) {
+  change(fn:(draft:State)=>void,delay=0) {
     if(this.failure) return
     const draft=structuredClone(this.value)
     fn(draft)
-    this.replace(draft)
+    this.replace(draft,false,delay)
   }
-  replace(value:State,restore=false) {
+  replace(value:State,restore=false,delay=0) {
     this.repo.stage?.(value,restore)
     this.value=value
-    if(!this.pending) void this.flush()
+    // Only defer network writes. The cloud draft above is already on this device.
+    if(this.timer!==undefined) clearTimeout(this.timer)
+    this.timer=undefined
+    if(delay && this.repo.stage) this.timer=setTimeout(()=>this.saveNow(),delay)
+    if(!this.pending) {
+      this.pending=true
+      this.onStatus()
+    }
+    if(this.timer===undefined) this.saveNow()
   }
-  async flush() {
-    this.pending=true
-    this.onStatus()
+  saveNow() {
+    if(this.timer!==undefined) clearTimeout(this.timer)
+    this.timer=undefined
+    if(this.pending && !this.writing) void this.flush()
+  }
+  private async flush() {
+    this.writing=true
     try {
-      while(this.committed!==this.value) {
+      while(this.committed!==this.value && this.timer===undefined) {
         const snapshot=this.value
         await this.repo.write(snapshot)
         this.committed=snapshot
       }
     } catch (e) {
+      if(this.timer!==undefined) clearTimeout(this.timer)
+      this.timer=undefined
       this.failure=e instanceof Error ? e.message : 'Storage unavailable.'
       this.retryValue=this.value
       this.value=this.committed
     } finally {
-      this.pending=false
+      this.writing=false
+      this.pending=this.timer!==undefined
       this.onStatus()
     }
   }

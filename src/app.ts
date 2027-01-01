@@ -1,7 +1,7 @@
 import { $, $$, icon, ib, brand, button, heading, escape as e, count } from './ui.ts'
 import { shift, yearOf, localDay, suggest, validDay, formatDay } from './dates.ts'
 import { getItem, active, slots, uid, addItem, archive, copyPlan, schedule, toggle, skip, stopFrom,
-  checked, reorder, parseBackup, backup, position } from './model.ts'
+  checked, reorder, parseBackup, backup, position, writeEntry, noteLimit } from './model.ts'
 import type { State, Item } from './model.ts'
 import { Workspace, connect } from './storage.ts'
 import { Cloud, SessionExpired } from './cloud.ts'
@@ -11,15 +11,19 @@ import { todayPage, dayPanel, taskMenu, scheduleForm, readRule, updateSchedule }
 import type { ScheduleView } from './day.ts'
 import { progress, trackerForm, trackerMenu, manageTrackers, updateTracker, trackers } from './progress.ts'
 import { weekActPage, weekForm, updateWeekForm, dayBreakdown, blockTitle } from './weekact.ts'
+import { journalPage, journalStatus, refreshJournal, journalList, entryAt, completedNotes, inMonth, stepMonth } from './journal.ts'
+import type { JournalView } from './journal.ts'
 
-type Page = 'plan'|'today'|'weekact'|'progress'
-const pages:Record<Page,string>={today:'Today',weekact:'Week-act',plan:'Year plan',progress:'Progress'}
-const pageIcons:Record<Page,string>={today:'calendar',weekact:'donut',plan:'grid',progress:'bars'}
+type Page = 'plan'|'today'|'weekact'|'progress'|'journal'
+const pages:Record<Page,string>={today:'Today',weekact:'Week-act',plan:'Year plan',progress:'Progress',journal:'Journal'}
+const pageIcons:Record<Page,string>={today:'calendar',weekact:'donut',plan:'grid',progress:'bars',journal:'book'}
 const app=$('#app')
 const sheet=$<HTMLDialogElement>('#sheet')
 const mobile=matchMedia('(max-width: 760px)')
 let today=localDay(), day=today
 let weekly=false
+const journal:JournalView={date:today,list:false,query:''}
+let fromChecklist=false
 let store:Workspace, page:Page, pv:PlanView
 let gv={year:yearOf(today),month:0,scroll:0,list:false}
 let inspect:{date:string,id:string}|undefined
@@ -61,6 +65,7 @@ function updateStatus() {
   if(cloud && !store.pending && !store.failure) syncIssue=''
   for(const label of $$('.save-state')) label.textContent=store.pending?'Saving…':'Saved'
   for(const note of $$('.local-state')) note.textContent=syncText()
+  if(page==='journal') $('.jr-status').textContent=journalStatus(state(),journal.date,store.pending)
 }
 function render() {
   const s=state()
@@ -68,7 +73,7 @@ function render() {
   document.title=(page==='today' && weekly?'Week':pages[page])+' · Objself'
   const oldWidth=$<HTMLElement>('.bar i')?.style.width
   const screen=page==='plan'?plan(s,pv):page==='today'?todayPage(s,day,today,weekly):
-    page==='weekact'?weekActPage(s):progress(s,gv,today)
+    page==='weekact'?weekActPage(s):page==='journal'?journalPage(s,journal,today,store.pending):progress(s,gv,today)
   app.innerHTML=`<div class="rail">${brand}<nav aria-label="Main">${nav}</nav>
     <div class="rail-foot">${button('settings','Settings','gear','','plain')}
     <div>${icon(cloud?'check':'device',16)}<span class="local-state" role="status">${syncText()}</span></div></div></div>
@@ -118,10 +123,30 @@ function close() {
   if(returnFocus?.isConnected) returnFocus.focus({preventScroll:true})
 }
 function navigate(p:Page) {
+  if(page==='journal') store.saveNow()
   resetPanels()
   page=p
   render()
   window.scrollTo(0,0)
+}
+function journalDay(date:string,focus:string,showEntry=false) {
+  if(!validDay(date)||date>today) return
+  store.saveNow()
+  const listTop=$('#journal-list')?.scrollTop||0
+  journal.date=date
+  render()
+  if(journal.list) $('#journal-list').scrollTop=listTop
+  const target=$(focus)||$('.jr-day[aria-pressed=true]')
+  target?.focus({preventScroll:true})
+  if(showEntry && matchMedia('(max-width: 930px)').matches) $('.jr-page').scrollIntoView({block:'start'})
+}
+function saveJournal(score:number|null,typing=false) {
+  const note=$<HTMLTextAreaElement>('#journal-note').value
+  const date=journal.date
+  const old=entryAt(state(),date)
+  store.change(s=>writeEntry(s,{date,score,note},today),typing?500:0)
+  const refreshCalendar=(old?.score??null)!==score || !!old?.note.trim()!==!!note.trim()
+  refreshJournal(state(),journal,today,store.pending,refreshCalendar)
 }
 function openPlan(y:number) {
   pv=newPlanView(state(),y)
@@ -314,8 +339,8 @@ function previewRestore(data:State,description:string) {
   restore=data
   modal(heading('Restore backup?')+`<div class="stack"><p>${e(description)}</p><div class="hint">
     <strong>${data.plans.map(p=>p.year).sort().join(', ') || 'No year plans'}</strong>
-    ${count(data.items.length,'item')} · ${count(data.trackers.length,'tracker')} · ${count(data.completions.length,'completion')} · ${count(data.weekAct.length,'Week-act block')}</div>
-    <p>This will replace all existing plans and ${count(state().completions.length,'completion')} ${cloud?'on all devices using this account. A recovery copy will be saved.':'on this device. This cannot be undone.'}</p>
+    ${count(data.items.length,'item')} · ${count(data.trackers.length,'tracker')} · ${count(data.completions.length,'completion')} · ${count(data.weekAct.length,'Week-act block')} · ${count(data.journal.length,'journal day')}</div>
+    <p>This will replace your plans, journal and ${count(state().completions.length,'completion')} ${cloud?'on all devices using this account. A recovery copy will be saved.':'on this device. This cannot be undone.'}</p>
     ${button('restore','Replace all data','','','primary destructive')}${button('close','Cancel','','','outline')}</div>`)
 }
 function confirmAction(title:string,details:string,act:string,label:string) {
@@ -329,7 +354,52 @@ function action(btn:HTMLElement) {
   switch(act) {
     case 'nav':
       if(btn.dataset.page==='today') {day=today;weekly=false}
+      if(btn.dataset.page==='journal') {journal.date=today;journal.list=false;journal.query='';fromChecklist=false}
       navigate(btn.dataset.page as Page); break
+    case 'jr-open':
+      journal.date=date;journal.list=false;journal.query='';fromChecklist=true
+      navigate('journal')
+      if(matchMedia('(max-width: 930px)').matches) $('.jr-page').scrollIntoView({block:'start'})
+      break
+    case 'jr-calendar':case 'jr-list':
+      journal.list=act==='jr-list'
+      journalDay(journal.date,`[data-act="${act}"]`);break
+    case 'jr-prev':case 'jr-next':
+      journalDay(stepMonth(journal.date,act==='jr-prev'?-1:1,today),`[data-act="${act}"]:not(:disabled)`);break
+    case 'jr-today':
+      journal.list=false;journal.query=''
+      journalDay(today,'.jr-day[aria-pressed=true]',true);break
+    case 'jr-day':
+      journalDay(date,'#jr-overview [aria-pressed=true]',true);break
+    case 'jr-rate':case 'jr-clear':
+      saveJournal(act==='jr-rate'?Number(btn.dataset.score):null)
+      if(act==='jr-clear') $('.jr-ratings button').focus({preventScroll:true})
+      break
+    case 'jr-add-tasks':{
+      const box=$<HTMLTextAreaElement>('#journal-note')
+      const lines=completedNotes(s,journal.date,box.value)
+      const note=[box.value.trimEnd(),lines].filter(Boolean).join('\n')
+      if(note.length>noteLimit) {message('Make more space in your note first.');break}
+      box.value=note
+      saveJournal(entryAt(s,journal.date)?.score??null)
+      box.focus();box.setSelectionRange(note.length,note.length)
+      break
+    }
+    case 'jr-done':{
+      store.saveNow()
+      if(fromChecklist) {goDate(day);break}
+      const target=$('#jr-overview [aria-pressed=true]')||$('#journal-search')
+      target?.focus({preventScroll:true})
+      if(matchMedia('(max-width: 930px)').matches) window.scrollTo(0,0)
+      if(entryAt(s,journal.date) && !store.pending) message('Entry saved')
+      break
+    }
+    case 'jr-delete':
+      confirmAction('Delete entry?',`Remove the rating and note for ${formatDay(journal.date)}? Your completed tasks will stay in place.`,'jr-confirm-delete','Delete entry')
+      break
+    case 'jr-confirm-delete':
+      change(d=>writeEntry(d,{date:journal.date,score:null,note:''},today))
+      close();render();message('Entry deleted');break
     case 'wa-details':modal(dayBreakdown(s,Number(btn.dataset.day)));break
     case 'wa-plan':case 'wa-add':case 'wa-edit':{
       const current=s.weekAct.find(b=>b.id===id)
@@ -494,8 +564,14 @@ document.addEventListener('submit',ev=>{
 })
 document.addEventListener('input',ev=>{
   const field=ev.target as HTMLInputElement
+  if(field.id==='journal-search') {
+    journal.query=field.value
+    $('#journal-list').innerHTML=journalList(state(),journal,today)
+    return
+  }
   const f=field.form
   if(!f) return
+  if(field.id==='journal-note') saveJournal(entryAt(state(),journal.date)?.score??null,true)
   if(f.id==='week-form') updateWeekForm(state(),f,field.name)
   if(f.id==='edit'||f.id==='guide') saveEditor(f)
   if(f.id==='tracker') {
@@ -513,6 +589,10 @@ document.addEventListener('input',ev=>{
 })
 document.addEventListener('change',ev=>{
   const field=ev.target as HTMLInputElement
+  if(field.id==='journal-month') {
+    journalDay(inMonth(journal.date,field.value,today),'#journal-month')
+    return
+  }
   if(field.id==='year') {
     if(page==='plan') openPlan(Number(field.value))
     else {gv.year=Number(field.value);gv.scroll=0;gv.month=0;render()}
@@ -571,12 +651,21 @@ function tip(ev:Event) {
 document.addEventListener('pointerover',tip)
 document.addEventListener('focusin',tip)
 document.addEventListener('pointerout',hideTip)
-document.addEventListener('focusout',hideTip)
+document.addEventListener('focusout',ev=>{
+  hideTip()
+  if((ev.target as HTMLElement).id==='journal-note') store.saveNow()
+})
 document.addEventListener('keydown',ev=>{
   const el=ev.target as HTMLElement
   const offsets:Record<string,number>={ArrowRight:7,ArrowLeft:-7,ArrowDown:1,ArrowUp:-1}
   if(ev.key==='Escape' && !sheet.open && pv.editor) close()
   if(!offsets[ev.key]) return
+  if(el.classList.contains('jr-day')) {
+    ev.preventDefault()
+    const delta:Record<string,number>={ArrowRight:1,ArrowLeft:-1,ArrowDown:7,ArrowUp:-7}
+    journalDay(shift(journal.date,delta[ev.key]),'.jr-day[aria-pressed=true]')
+    return
+  }
   if(el.classList.contains('square')) {
     ev.preventDefault()
     const next=$(`[data-date="${shift(el.dataset.date!,offsets[ev.key])}"]`,el.parentElement!)
@@ -600,15 +689,16 @@ document.addEventListener('keydown',ev=>{
 window.addEventListener('beforeunload',event=>{if(store?.pending||store?.failure)event.preventDefault()})
 function clock() {
   const now=localDay()
-  if(now===today || !store || sheet.open || $('form :focus')) return
+  if(now===today || !store || sheet.open || $('form :focus, #journal-search:focus')) return
   if(day===today) day=now
+  if(journal.date===today || journal.date>now) journal.date=now
   if(gv.year===yearOf(today)) gv.year=yearOf(now)
   today=now
   render()
 }
 async function sync(manual=false) {
   const ready=()=>!!store && !store.pending && !store.failure && !sheet.open &&
-    !pv.editor && !document.hidden && !$('#guide :focus')
+    !pv.editor && !document.hidden && !$('#guide :focus, #journal-form :focus, #journal-search:focus, #journal-month:focus')
   if(!cloud || polling || !ready()){
     if(manual) message('Finish editing and saving before syncing.')
     return
@@ -644,7 +734,10 @@ async function init() {
     if(cloud.drafts().length) message('Unfinished saves found in Settings → Recovery copies')
     setInterval(()=>void sync(),15000)
     for(const type of ['focus','online','pageshow']) window.addEventListener(type,()=>void sync())
-    document.addEventListener('visibilitychange',()=>void sync())
+    document.addEventListener('visibilitychange',()=>{
+      if(document.hidden) store.saveNow()
+      else {clock();void sync()}
+    })
   }
   if(!s.preferences.visited) change(d=>d.preferences.visited=true)
   setInterval(clock,30000)

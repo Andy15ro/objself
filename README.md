@@ -45,6 +45,14 @@ Deschide [Objself](http://127.0.0.1:5173) și păstrează terminalul deschis. Po
 
 Apasă steaua din oricare listă pentru a afișa o activitate înaintea celorlalte în fiecare zi programată. Poți reordona manual activitățile în cadrul fiecărui grup. Apasă titlul pentru a alege **Time range** (început și sfârșit în aceeași zi), **Duration** (1–1440 de minute) sau **No time set**. Timpul și steaua se aplică tuturor aparițiilor acelui obiectiv sau acelei acțiuni. Programarea zilelor rămâne independentă.
 
+## Jurnalul zilnic
+
+Deschide **Journal** din meniu sau **Daily journal** de sub lista unei zile din **Today**. În calendar poți selecta ziua curentă și orice zi trecută. Folosește săgețile pentru lunile vecine sau apasă pe numele lunii pentru a sări la altă perioadă.
+
+Poți da o notă de la 1 la 10, scrie ce ai făcut sau le poți face pe amândouă. **Add completed tasks** copiază în text activitățile deja bifate în ziua aleasă. Modificările ulterioare ale textului și ale bifelor sunt independente. Salvarea este automată. **Done** încheie editarea.
+
+În calendar, creionul indică o însemnare, iar cercul colorat afișează nota. Media lunii include doar zilele cu notă. **Entries** permite căutarea în toate lunile. Copia JSON și copiile de recuperare conțin și jurnalul. Restaurarea unei copii mai vechi fără jurnal îl înlocuiește cu un jurnal gol.
+
 ## Păstrarea datelor în versiunea locală
 
 Datele rămân în IndexedDB în profilul de browser folosit, la adresa exactă a aplicației. Folosește aceeași adresă și același port la fiecare pornire. Schimbarea browserului, a portului sau a adresei între `localhost` și `127.0.0.1` deschide alt spațiu. Evită ferestrele private pentru utilizarea zilnică.

@@ -5,6 +5,9 @@ export const $ = <T extends HTMLElement = HTMLElement>(q:string, root:ParentNode
 export const $$ = <T extends HTMLElement = HTMLElement>(q:string, root:ParentNode=document) => Array.from(root.querySelectorAll<T>(q))
 export const escape = (v:string) => v.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;")
 const paths:Record<string,string> = {
+  book:'M12 6C9 4 5 4 2 5V19C5 18 9 18 12 20C15 18 19 18 22 19V5C19 4 15 4 12 6ZM12 6V20M6 9L8 9.5M6 13L8 13.5M16 9.5L18 9M16 13.5L18 13',
+  pen:'M4 20L5 15L16 4Q17.5 2.5 19.5 4.5Q21.5 6.5 20 8L9 19L4 20ZM14 6L18 10M13 20H21',
+  journalCalendar:'M6 4H18Q21 4 21 7V18Q21 21 18 21H6Q3 21 3 18V7Q3 4 6 4ZM7 2V6M17 2V6M3 9H21M8 13H9M12 13H13M16 13H17M8 17H9M12 17H13',
   donut:'M10 3A9 9 0 1 0 21 14H15A3.5 3.5 0 1 1 10 9ZM14 3V9.5L14.5 10H21A9 9 0 0 0 14 3Z',
   star:'M12 2.7l2.94 5.96 6.58.96-4.76 4.64 1.12 6.55L12 17.72l-5.88 3.09 1.12-6.55-4.76-4.64 6.58-.96Z',
   week:'M5 4H19Q21 4 21 6V18Q21 20 19 20H5Q3 20 3 18V6Q3 4 5 4ZM3 9H21M9 9V20M15 9V20',

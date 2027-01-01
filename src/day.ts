@@ -60,6 +60,7 @@ export function todayPage(s:State,day:string,today:string,weekly=false) {
   const list=checklist(s,day)
   const days=totals(s)
   const total=days.get(day)?.size||0
+  const entry=s.journal.find(row=>row.date===day)
   const week=sequence(7).map(n=>shift(day,n-weekday(day)))
   const hasPlan=active(s,yearOf(day)).some(i=>i.kind!=='ambition')
   const add=hasPlan?button('choose','Choose from plan','plus','','primary'):button('create-plan','Create year plan','grid','','primary')
@@ -75,7 +76,10 @@ export function todayPage(s:State,day:string,today:string,weekly=false) {
     }).join('')}</div>
     ${list.length?`<div class="row spread todo-head"><h2>Checklist</h2>${add}</div>${rows(s,day,today)}`:
     `<div class="empty">${emptyIcon('calendar')}<h2>What would you like to do today?</h2>
-      <p>${hasPlan?'Pick the goals and actions you want to work on.':'Add a goal to your '+yearOf(day)+' plan to start your checklist.'}</p>${add}</div>`}`
+      <p>${hasPlan?'Pick the goals and actions you want to work on.':'Add a goal to your '+yearOf(day)+' plan to start your checklist.'}</p>${add}</div>`}
+    ${day<=today?`<button class="jr-shortcut" type="button" data-act="jr-open" data-date="${day}">
+      ${icon('book',22)}<strong>Daily journal</strong><span>${entry?.score?entry.score+' / 10':entry?'Read entry':'Rate this day'}</span>${icon('right',17)}
+    </button>`:''}`
 }
 export function rows(s:State,d:string,today:string,focus='') {
   const list=checklist(s,d)

@@ -12,18 +12,20 @@ export type Item = {
 }
 export type Rule = { item:string, start:Day, end:Day, days:number[] }
 export type Mark = {item:string, date:Day}
+export type JournalEntry = {date:Day, score:number|null, note:string}
+export const noteLimit=10000
 export type Tracker = {id:string, item:string, title:string, color:string, hidden:boolean}
 export type State = {
   plans: {year:number}[], items:Item[], rules:Rule[], skips:Mark[],
   completions:Mark[], orders:{date:Day, ids:string[]}[], trackers:Tracker[],
-  weekAct:WeekBlock[], preferences:{visited:boolean, lastYear:number}
+  weekAct:WeekBlock[], journal:JournalEntry[], preferences:{visited:boolean, lastYear:number}
 }
 export const slots = [0,1,2,3,5,6,7,8]
 export const allDays = sequence(7)
 export const uid = () => crypto.randomUUID() as string
 export const blank = ():State => ({
   plans:[], items:[], rules:[], skips:[], completions:[], orders:[], trackers:[],
-  weekAct:[], preferences:{visited:false,lastYear:yearOf(localDay())+1}
+  weekAct:[], journal:[], preferences:{visited:false,lastYear:yearOf(localDay())+1}
 })
 export const getItem = (s:State,id:string) => s.items.find(i=>i.id===id)!
 export const active = (s:State,y:number) => s.items.filter(i=>i.year===y && !i.archived)
@@ -157,6 +159,18 @@ export function totals(s:State) {
   return result
 }
 
+function validEntry({date,score,note}:JournalEntry) {
+  return validDay(date) && typeof note==='string' && note.length<=noteLimit &&
+    (score===null || (Number.isInteger(score) && score>=1 && score<=10))
+}
+export function writeEntry(s:State,entry:JournalEntry,today:Day) {
+  if(!validEntry(entry) || entry.date>today) throw Error('Invalid journal entry.')
+  const index=s.journal.findIndex(row=>row.date===entry.date)
+  if(entry.score===null && !entry.note.trim()) {
+    if(index>=0) s.journal.splice(index,1)
+  } else if(index>=0) s.journal[index]={...entry}
+  else s.journal.push({...entry})
+}
 export const backup = (s:State) => JSON.stringify({format:'Objself',version:1,data:s},null,2)
 export function parseBackup(raw:string):State {
   const fail = ():never => {throw Error('Invalid Objself backup. No changes were made.')}
@@ -172,6 +186,7 @@ export function parseBackup(raw:string):State {
   check(root.format==='Objself' && root.version===1)
   const s:State=root.data
   if(s && s.weekAct===undefined) s.weekAct=[]
+  if(s && s.journal===undefined) s.journal=[]
   obj(s,Object.keys(blank()).join(' '))
   obj(s.preferences,'visited lastYear')
   check(typeof s.preferences.visited==='boolean' && year(s.preferences.lastYear))
@@ -243,5 +258,10 @@ export function parseBackup(raw:string):State {
   }
   unique(s.weekAct.map(b=>b.id))
   check(!weekBudget(s.weekAct).issue)
+  for(const entry of s.journal) {
+    obj(entry,'date score note')
+    check(validEntry(entry) && (entry.score!==null || entry.note.trim()))
+  }
+  unique(s.journal.map(entry=>entry.date))
   return s
 }
