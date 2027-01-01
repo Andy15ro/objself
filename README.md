@@ -1,6 +1,8 @@
 # Objself 
 
 Planificator personal în TypeScript, realizat cu ajutorul Codex, cu interfață în engleză. O bifă în lista zilei actualizează totalul general și toate calendarele legate de acel obiectiv sau de acea acțiune.
+<img width="1266" height="674" alt="image" src="https://github.com/user-attachments/assets/4cf9f75d-f595-4600-b14b-6f7704f575f8" />
+
 
 ## Păstrează o copie în afara Netlify
 
