@@ -1,0 +1,91 @@
+.x-mountains{--zenith:color-mix(in srgb,var(--deep) 72%,#57b8ed);--horizon:#f7ecb2;--woods:var(--deep)}
+.x-mountains.p-winter{--woods:#495f75;--horizon:#e0f6ff}
+.x-mountains.p-spring{--woods:#2b7463;--horizon:#dcfac1}
+.x-mountains.p-summer{--woods:#235846;--horizon:#ffed9f}
+.x-mountains.p-autumn{--woods:#8d553e;--horizon:#ffc488}
+.x-mountains.p-dawn{--zenith:#626797;--horizon:#ffca91}
+.x-mountains.p-dusk{--zenith:#594770;--horizon:#ff9968}
+.x-mountains.p-night{--zenith:#080f2b;--horizon:#385897;--woods:#132339}
+.x-mountains:is(.p-Rain,.p-Clouds,.p-Snow){--horizon:#a6bbc9;filter:saturate(.64)}
+.x-mountains.p-night:is(.p-Rain,.p-Clouds,.p-Snow){--horizon:#45516f}
+.home .st-hero>.p-weather{position:absolute;top:15px;right:16px;display:grid;justify-items:end;gap:4px;z-index:1}
+.home .p-weather .btn,.home .p-weather a{background:#071d2b88;color:white;border:1px solid #ffffff3b;border-radius:20px;backdrop-filter:blur(10px)}
+.home .p-weather .btn{font-size:12px;gap:6px;min-height:34px;padding-inline:12px}
+.p-weather a{font-size:10px;padding:2px 8px}
+.p-weather svg{width:15px}
+.home .p-weather .btn:hover{background:#071d2bc9}
+.p-minimal{max-width:980px}
+.p-hint,.p-hint>span,.p-score,.p-weight,.p-pulse button,.p-pulse b{display:flex;align-items:center;gap:12px}
+.p-hint{border-radius:16px;background:var(--light);color:var(--primary);padding:10px 18px;font-size:14px;justify-content:space-between;flex-wrap:wrap}
+.p-hint .btn{color:inherit}
+.p-pulse{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:12px;border-radius:22px}
+.p-pulse button{padding:10px 18px;text-align:left;border-radius:15px;gap:20px;color:var(--ink);flex-wrap:wrap;min-width:0}
+.p-pulse button:hover{background:var(--soft)}
+.p-pulse button:last-child{justify-content:space-between}
+.p-pulse b{gap:4px;font-size:17px;font-weight:625;letter-spacing:-.4px}
+.p-pulse b svg{color:var(--muted)}
+.p-pulse small,.p-weight small{display:block;color:var(--muted);font-size:13px;font-weight:400;margin-top:3px}
+.p-ring{position:relative;display:grid;justify-items:center;align-content:center;flex:none;width:78px;aspect-ratio:1;border-radius:50%;background:conic-gradient(var(--primary) var(--pct),var(--line) 0);isolation:isolate}
+.p-ring::before{content:"";position:absolute;inset:6px;background:var(--surface);border-radius:50%;z-index:-1}
+.p-ring strong{font-size:25px;line-height:1;letter-spacing:-1px}
+.p-ring small{font-size:11px;line-height:1;color:var(--muted)}
+.p-bars{display:flex;align-items:end;gap:3px;min-width:0;height:65px}
+.p-pulse .p-bars{flex:1 1 124px;height:48px;max-width:198px;gap:2px}
+.p-bars i{border-radius:6px;flex:1;height:100%;background:var(--line)}
+.p-bars i.on{background:linear-gradient(to top,color-mix(in srgb,var(--primary) 36%,var(--surface)),var(--primary))}
+.x-half .p-pulse{grid-template-columns:1fr}
+.p-result{padding:18px 22px;background:linear-gradient(125deg,var(--light),var(--soft));border-radius:18px}
+.p-result h2{color:var(--primary);margin:4px 0}
+.p-weight{justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:10px}
+.p-weight b{color:var(--primary);margin-left:4px}
+.st-form .p-weight input{width:72px;text-align:center}
+:root[data-glass=true]{--frost:color-mix(in srgb,var(--surface) 77%,transparent);--edge:color-mix(in srgb,var(--line) 78%,transparent)}
+@supports ((backdrop-filter:blur(14px)) or (-webkit-backdrop-filter:blur(14px))){
+  [data-glass=true] :is(main.home,main.explore,main.focus,main.insights,main.smart){
+    background:radial-gradient(ellipse 52% 450px at 88% 0%,color-mix(in srgb,var(--action) 15%,transparent),transparent),
+      radial-gradient(ellipse 55% 580px at 8% 37%,color-mix(in srgb,var(--glow) 13%,transparent),transparent)
+  }
+  [data-glass=true] body :is(.home,.explore,.focus,.smart,.insights) :is(.card,.st-stat,.z-tabs),[data-glass=true] body .rail,
+  [data-glass=true] body .mobile.top,[data-glass=true] body dialog#sheet{
+    background-color:var(--frost);border-color:var(--edge);-webkit-backdrop-filter:blur(21px) saturate(135%);backdrop-filter:blur(21px) saturate(135%);
+    box-shadow:inset 0 1px 0 #ffffff26,0 6px 24px #102e1d09
+  }
+  [data-glass=true] body dialog#sheet{background-color:color-mix(in srgb,var(--surface) 92%,transparent);box-shadow:0 15px 72px #0002,inset 0 1px 0 #fff3}
+  [data-glass=true] body .rail{background-color:color-mix(in srgb,var(--surface) 88%,transparent)}
+  [data-glass=true] .home .st-hero{box-shadow:inset 0 1px 0 #fff3,0 12px 30px color-mix(in srgb,var(--deep) 15%,transparent)}
+}
+[data-glass=false] :is(.home,.explore,.focus) .card{backdrop-filter:none;background-color:var(--surface)}
+@media(max-width:980px){
+  .p-pulse button{padding:10px;gap:12px}
+  .home .st-hero>.p-weather{top:10px;right:10px}
+}
+@media(max-width:760px){
+  .p-pulse{grid-template-columns:1fr}
+  .p-pulse button+button{border-top:1px solid var(--line);padding-top:16px;margin-top:6px}
+  .home .st-hero>.p-weather,.x-half .st-hero>.p-weather{top:auto;bottom:20px;right:15px}
+  .home .st-hero{padding-bottom:20px}
+  .home .st-hero>div:nth-child(2){align-self:center}
+  .home .st-hero>.btn{margin-top:14px}
+  .p-weather a{order:-1}
+  .p-hint{gap:3px}
+  .p-hint .btn{padding-left:0}
+  .home .z-launch{gap:6px}
+  .home .z-launch .btn:not(.z-level){font-size:13px;padding:0 8px;gap:5px}
+  .p-pulse .p-bars{flex:1 1 90px}
+}
+@media(max-width:380px){
+  .home .z-launch .btn:not(.z-level) svg{display:none}
+  .home .p-weather .btn{font-size:11px;padding:0 8px}
+  .home .st-hero>.btn{padding-inline:13px}
+}
+@media(prefers-reduced-motion:no-preference){
+  [data-motion=true] .p-fall{animation:p-fall 2.4s linear infinite}
+  [data-motion=true] .p-Rain .p-fall{animation-duration:.78s}
+  [data-motion=true] .p-cloud{animation:p-drift 16s ease-in-out infinite alternate}
+  [data-motion=true] .p-bars .on{animation:x-rise .4s ease-out;transform-origin:bottom}
+}
+@keyframes p-fall{from{transform:translate(6px,-5px);opacity:0}20%,80%{opacity:1}to{transform:translate(-8px,50px);opacity:0}}
+@keyframes p-drift{to{transform:translateX(42px)}}
+@media(prefers-reduced-transparency:reduce){
+  [data-glass=true] body :is(.rail,dialog#sheet,.card,.mobile.top,.st-stat){background:var(--surface)!important;backdrop-filter:none!important}
+}

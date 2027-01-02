@@ -10,6 +10,8 @@ import {focus,phase,clockText} from './stats.ts'
 import {minuteOfDay} from './budget.ts'
 import {nowMinute,planDay} from './planner.ts'
 import {$,$$} from './ui.ts'
+import {landscape,skyBadge,skyPanel,chooseSky,scene,localWeather,setWeather} from './landscape.ts'
+import {pilotHint,pilotPanel,applyPilot,forecast,scoring} from './pulse.ts'
 
 type Interface={
   state:()=>State,change:(fn:(s:State)=>void)=>void,render:()=>void,navigate:(p:Page)=>void,
@@ -89,6 +91,13 @@ export class Desk{
     if(locked)return
     if(audio)audio.setAttribute('aria-pressed',String(!!this.ambient.context))
     const live=$('[data-live]'),minute=nowMinute()
+    const sky=$('[data-sky]'),hint=$('[data-pilot]')
+    if(sky&&sky.dataset.sky!==scene().key){
+      $('.x-mountains').outerHTML=landscape()
+      sky.outerHTML=skyBadge()
+    }
+    if(hint&&hint.dataset.pilot!==String(minute)&&!hint.contains(document.activeElement))
+      hint.outerHTML=pilotHint(s,this.ui.today(),minute)
     if(live&&live.dataset.live!==String(minute)&&!live.contains(document.activeElement)){
       live.innerHTML=liveDay(s,this.ui.today(),minute)
       live.dataset.live=String(minute)
@@ -105,7 +114,8 @@ export class Desk{
     const sheet=$('#sheet'),top=sheet.scrollTop
     if(action!=='layout')change(s=>{
       const list=s.studio.widgets,index=list.findIndex(w=>w.key===id),item=list[index]
-      if(action==='reset')s.studio.widgets=initialPersonal().widgets
+      if(action==='glass')s.studio.dashboard.glass=!s.studio.dashboard.glass
+      else if(action==='reset')s.studio.widgets=initialPersonal().widgets
       else if(action==='visible'){
         if(item.visible&&list.filter(r=>r.visible).length===1)throw Error('Keep at least one card visible.')
         item.visible=!item.visible
@@ -122,7 +132,7 @@ export class Desk{
   click(action:string,id:string){
     const {state,change,modal,navigate,render,today,message,travel}=this.ui
     const s=state(),d=today(),v=this.selection
-    if(['layout','reset','visible','wide','up','down'].includes(action))return this.layout(action,id)
+    if(['layout','reset','visible','wide','up','down','glass'].includes(action))return this.layout(action,id)
     if(action.startsWith('delete-')){
       change(s=>{
         const p=s.studio
@@ -138,6 +148,44 @@ export class Desk{
       return
     }
     switch(action){
+      case 'minimal':
+        change(draft=>draft.studio.dashboard.minimal=!draft.studio.dashboard.minimal)
+        navigate('home')
+        return
+      case 'landscape':modal(skyPanel());return
+      case 'sky':chooseSky(Number(id));this.ui.close();break
+      case 'weather':{
+        const btn=$<HTMLButtonElement>('[data-act=x-weather]')
+        btn.disabled=true
+        btn.textContent='Checking weather…'
+        void localWeather().then(value=>{
+          if(!btn.isConnected)return
+          setWeather(value)
+          this.ui.close()
+          render()
+        }).catch(()=>{
+          if(!btn.isConnected)return
+          btn.disabled=false
+          btn.textContent='Try again'
+          $('#sheet .form-error').textContent='Weather unavailable. Check location permission or choose a scene below.'
+        })
+        return
+      }
+      case 'score':modal(scoring(s,d));return
+      case 'forecast':modal(forecast(s,d,Number(id)||6));return
+      case 'pilot':modal(pilotPanel(s,d,nowMinute()));return
+      case 'apply':{
+        const at=nowMinute()
+        if(id!==d+'/'+at){
+          modal(pilotPanel(s,d,at))
+          message('Time changed. Review the refreshed plan.')
+          return
+        }
+        change(draft=>applyPilot(draft,d,at))
+        this.ui.close()
+        message('Today’s flexible slots updated.')
+        break
+      }
       case 'undo':case 'redo':travel(action==='redo');return
       case 'audio':
         if(this.ambient.context)this.ambient.stop()
@@ -203,6 +251,14 @@ export class Desk{
     change(s=>{
       const p=s.studio,m=p.money
       switch(type){
+        case 'score':{
+          const weights=[0,1,2,3].map(n=>Number(get('w'+n)))
+          if(weights.some(n=>!Number.isInteger(n)||n<0||n>100)||!weights.some(Boolean))
+            throw Error('Use weights from 0 to 100 and keep at least one above zero.')
+          p.dashboard.weights=weights
+          p.dashboard.minutes=integer('minutes',1440)
+          break
+        }
         case 'confirm':addQuick(s,this.pending!,item);break
         case 'energy':replace(p.energy,r=>r.date===d,{date:d,level:integer('level',5),apply:data.has('apply')});break
         case 'wake':

@@ -1,5 +1,6 @@
 import {accents} from './personal.ts'
-import {landscape} from './landscape.ts'
+import {landscape,skyBadge} from './landscape.ts'
+import {pilotHint,pulseWidget} from './pulse.ts'
 import type {Widget} from './personal.ts'
 import {liveWidget,treeWidget,visionWidget,finance,historyButtons,focusOptions} from './panels.ts'
 import type {State} from './model.ts'
@@ -40,7 +41,8 @@ export function dashboard(s:State,d:string){
       <div class="st-ring" style="--pct:${rate}%"><strong>${rate}%</strong></div>
       <div><span class="st-kicker">Daily progress</span><h2>${list.length?done+' of '+list.length+' complete':'A clear schedule'}</h2>
       <p>${list.length?(open.length?'Take one activity at a time.':'You finished your checklist.'):'Pick your first activity for today.'}</p></div>
-      ${nav('today','Open today','outline')}${landscape()}</section>`,
+      ${nav('today','Open today','outline')}${landscape()}${skyBadge()}</section>`,
+    pulse:()=>pulseWidget(s,d,rows),
     stats:()=>stats(metric('Time left free',`<span id="free-now">${time(remaining(s,d)*60000)}</span>`,'Week-act estimate'),
       metric('Current streak',record.current,'Fully completed days'),metric('Journal average',average,'This month · out of 10'),metric('Days left',daysLeft(d),'After today in '+y)),
     top:()=>card('Top three',top.map((i,n)=>row(`<div class="row"><b class="st-num">${n+1}</b><div>${i.favorite?icon('star',15)+' ':''}<strong>${e(i.title)}</strong><p>${e([getItem(s,i.parent)?.title,routineTime(s,i,d)].filter(Boolean).join(' · '))}</p></div></div>`,
@@ -54,8 +56,11 @@ export function dashboard(s:State,d:string){
     button('year-now','Year plan','grid','','plain')),
     live:()=>liveWidget(s,d),tree:()=>treeWidget(s,d),quote:()=>visionWidget(s),money:()=>finance(s,d.slice(0,7))
   }
+  if(s.studio.dashboard.minimal)return head('Today',formatDay(d),launch(s,d))+`<div class="st-stack p-minimal">
+    ${widgets.daily()}${pilotHint(s,d)}<div class="st-grid x-dashboard"><div class="x-half">${widgets.live()}</div><div class="x-half">${widgets.top()}</div></div></div>`
   return head('Dashboard',formatDay(d),launch(s,d))+`
   <div class="st-stack">
+    ${pilotHint(s,d)}
     ${sunday?`<div class="st-banner">${row('<strong>Your weekly review is ready</strong><p>Reflect on this week and plan the next.</p>',nav('review','Review','primary'))}</div>`:''}
     <div class="st-grid x-dashboard">${s.studio.widgets.filter(w=>w.visible).map(w=>
       `<div class="${w.wide?'x-wide':'x-half'}">${widgets[w.key]()}</div>`).join('')}</div>

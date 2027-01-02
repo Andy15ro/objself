@@ -58,7 +58,7 @@ export function liveWidget(s:State,d:string,full=false){
   const level=s.studio.energy.find(r=>r.date===d)
   const link=full?button('nav','Smart Day','spark','data-page="smart"','plain small'):nav('live')
   const rows=full?planDay(s,d).timeline.map(r=>row(`<b style="border-left:4px solid ${r.color};padding-left:10px">${clockAt(r.start)} – ${clockAt(r.end)}</b> · ${e(r.title)}`,r.done?'Done':tiny('start','Start focus','play',r.key))).join(''):''
-  return card('Live Day',`<div data-live="${nowMinute()}">${liveDay(s,d)}</div>${rows}`,actions(b('energy',level?'Energy '+level.level+'/5':'Energy','','sun','plain small')+link))
+  return card('Live Day',`<div data-live="${nowMinute()}">${liveDay(s,d)}</div>${rows}`,actions(b('pilot','Autopilot','','spark','plain small')+b('energy',level?'Energy '+level.level+'/5':'Energy','','sun','plain small')+link))
 }
 export function treeWidget(s:State,d:string,y=yearOf(d),full=false){
   const rows=historyRows(s,d)
@@ -137,7 +137,10 @@ export function explore(s:State,d:string,v:Selection){
     ${panels[v.tab]()}</div>`
 }
 export function customize(s:State){
-  return heading('Your dashboard')+'<p>Drag rows or use the arrows. Half width fits two cards on larger screens.</p>'+s.studio.widgets.map(({key,wide,visible},i)=>
+  const {minimal,glass}=s.studio.dashboard
+  return heading('Your dashboard')+actions(b('minimal',minimal?'Full dashboard':'Minimal Mode','','layout')+
+    button('x-glass','Liquid Glass · '+(glass?'On':'Off'),'spark',`aria-pressed="${glass}"`,'outline small'))+
+    '<p>Drag rows or use the arrows. Half width fits two cards on larger screens.</p>'+s.studio.widgets.map(({key,wide,visible},i)=>
     `<div class="x-widget" data-widget="${key}" draggable="true"><b>${widgets[key]}</b>${actions(
       b('visible',visible?'Hide':'Show',key)+b('wide',wide?'Full width':'Half width',key)+
       (i?tiny('up','Move up','up',key):'')+(i<s.studio.widgets.length-1?tiny('down','Move down','down',key):''))}</div>`).join('')+

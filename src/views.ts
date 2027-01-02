@@ -32,9 +32,10 @@ const effortLabels=['Light','Moderate','Demanding']
 const energies=(key:string,label:string,level:number)=>`<label>${label}<select name="${key}">${effortLabels.map((t,i)=>option(String(i+1),t,i+1===level)).join('')}</select></label>`
 const startFocus=(key:string,title:string)=>ib('focus-pick','Focus on '+title,'clock',idAttr(key))
 export const launch=(s:State,today:string)=>{
+  if(s.studio.dashboard.minimal)return `<div class="z-launch">${button('x-minimal','Full dashboard','layout','','outline')}${button('x-quick','Quick Add','plus','','primary')}</div>`
   const current=s.plus.game.enabled?game(s,today):null
   return `<div class="z-launch">${current?tool('tab','Level '+current.level+' · '+current.xp+' XP','star','4','z-level'):''}
-    ${ib('x-layout','Customize dashboard','layout','','outline')}${button('nav','Focus','play','data-page="focus"','outline')}${button('x-quick','Quick Add','plus','','primary')}</div>`
+    ${ib('x-layout','Customize dashboard','layout','','outline')}${ib('x-minimal','Minimal Mode','moon','','outline')}${button('nav','Focus','play','data-page="focus"','outline')}${button('x-quick','Quick Add','plus','','primary')}</div>`
 }
 export function smartPage(s:State,d:string,today:string,from:number){
   const v=planDay(s,d,from),c=s.plus.plan
@@ -50,7 +51,7 @@ export function smartPage(s:State,d:string,today:string,from:number){
   }).join('')
   return header('Smart Day',formatDay(d),tool('now','What now?','spark','','primary')+mini('plan','Planning preferences','gear'))+`<div class="st-stack">
     <div class="z-daybar"><input type="date" id="z-date" value="${d}" min="${today}" aria-label="Plan date">
-    ${d===today?tool('recalc',from?'Show full day':'Plan from now','loop','','outline small'):tool('back-today','Today','calendar','','outline small')}
+    ${d===today?button('x-pilot','Autopilot','spark','','outline small')+tool('recalc',from?'Show full day':'Plan from now','loop','','outline small'):tool('back-today','Today','calendar','','outline small')}
       ${tool('recovery','Recovery plan','flag','','outline small')}${tool('calendar','Calendar file','calendar',d,'plain small')}</div>
     <div class="z-grid">${card('Your timeline',activities||info('Add a task in Today or create a block in Week-act.'),
       `<span class="z-tag">${mins(v.free)} open</span>`,'z-timeline')}

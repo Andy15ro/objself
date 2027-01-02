@@ -32,6 +32,12 @@ export function upgrade(s:State){
   const old=s.plus===undefined,classic=s.studio===undefined
   if(old)s.plus=newPlus()
   if(classic)s.studio=initialPersonal()
+  if(s.studio&&s.studio.dashboard===undefined&&Array.isArray(s.studio.widgets)){
+    s.studio.dashboard=initialPersonal().dashboard
+    const list=s.studio.widgets
+    const index=list.findIndex(w=>w?.key==='top')
+    list.splice(index<0?list.length:index+1,0,{key:'pulse',wide:true,visible:true})
+  }
   if(Array.isArray(s.extras?.order)){
     if(old)for(const k of ['smart','audit','life'] as Page[]) if(!s.extras.order.includes(k))s.extras.order.push(k)
     if((old||classic)&&!s.extras.order.includes('explore'))s.extras.order.push('explore')

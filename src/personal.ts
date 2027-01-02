@@ -1,7 +1,7 @@
 import type {State} from './model.ts'
 import {validDay} from './dates.ts'
 
-export const widgets={daily:'Daily progress',stats:'At a glance',live:'Live Day',top:'Top three',goals:'Annual goals',evening:'Reflection',tree:'Growth tree',money:'Money',quote:'Vision Board'}
+export const widgets={daily:'Daily progress',stats:'At a glance',live:'Live Day',top:'Top three',pulse:'Life Score & forecast',goals:'Annual goals',evening:'Reflection',tree:'Growth tree',money:'Money',quote:'Vision Board'}
 export type Widget=keyof typeof widgets
 export const scenes=['plain','rain','forest','stars']
 export const accents=['forest','ocean','plum','clay','midnight','lavender','amoled']
@@ -9,6 +9,7 @@ export type Vision={id:string,title:string,detail:string,years:number,item:strin
 export type EventNote={id:string,date:string,text:string}
 export type Cash={id:string,date:string,category:string,amount:number,kind:string}
 export type Personal={
+  dashboard:{minimal:boolean,glass:boolean,weights:number[],minutes:number}
   widgets:{key:Widget,wide:boolean,visible:boolean}[]
   energy:{date:string,level:number,apply:boolean}[]
   exceptions:{date:string,key:string,until:number}[]
@@ -20,7 +21,8 @@ export type Personal={
   wake:{time:number,dates:{date:string,minute:number}[]}
 }
 export const initialPersonal=():Personal=>({
-  widgets:(Object.keys(widgets) as Widget[]).map(key=>({key,wide:['daily','stats','money'].includes(key),visible:!['tree','money','quote'].includes(key)})),
+  dashboard:{minimal:false,glass:true,weights:[40,20,25,15],minutes:45},
+  widgets:(Object.keys(widgets) as Widget[]).map(key=>({key,wide:['daily','stats','money','pulse'].includes(key),visible:!['tree','money','quote'].includes(key)})),
   energy:[],exceptions:[],vision:[],birth:'',years:90,events:[],
   flow:{work:25,rest:5,scene:'plain',cycles:false},run:null,logs:[],
   money:{currency:'RON',transactions:[],limits:[],savings:[]},wake:{time:420,dates:[]}
@@ -44,6 +46,10 @@ export function validatePersonal(s:State){
   const ms=(n:number)=>int(n,0,8640000000000000)
   const amount=(n:number)=>int(n,0,1e12)
   keys(v,Object.keys(initialPersonal()).join(' '))
+  const cfg=v.dashboard
+  keys(cfg,'minimal glass weights minutes')
+  must(typeof cfg.minimal==='boolean'&&typeof cfg.glass==='boolean'&&int(cfg.minutes,1,1440)&&
+    Array.isArray(cfg.weights)&&cfg.weights.length===4&&cfg.weights.every(n=>int(n,0,100))&&cfg.weights.some(Boolean))
   list(v.widgets,'key wide visible',w=>typeof w.key==='string'&&Object.hasOwn(widgets,w.key)&&typeof w.wide==='boolean'&&typeof w.visible==='boolean',w=>w.key)
   must(v.widgets.length===Object.keys(widgets).length&&v.widgets.some(w=>w.visible))
   list(v.energy,'date level apply',r=>validDay(r.date)&&int(r.level,1,5)&&typeof r.apply==='boolean',r=>r.date)

@@ -47,6 +47,7 @@ function applyTheme(s:State){
   html.dataset.dark=String(mode==='dark'||(mode==='auto'&&prefersDark.matches))
   html.dataset.accent=accent
   html.dataset.motion=String(motion)
+  html.dataset.glass=String(s.studio.dashboard.glass)
   for(const btn of $$('[data-act=theme]'))btn.setAttribute('aria-pressed',html.dataset.dark)
   $('meta[name=theme-color]')?.setAttribute('content',html.dataset.dark==='true'?'#111a17':'#F8F9F6')
 }
@@ -124,7 +125,7 @@ function render() {
     <button class="st-warning" data-act="settings" hidden></button>
     ${s.extras.timer&&page!=='focus'?button('nav',`<span data-phase></span> <span data-timer>${clockText(elapsed(s.extras.timer))}</span> ${e(s.extras.timer.title)}`,'clock','data-page="focus"','st-running'):''}
     ${screen}
-    ${page==='home'?`<section class="st-backup"><div><strong>${vault.folder?'Backup folder · '+e(vault.folder.name):'Keep an independent copy'}</strong>
+    ${page==='home'&&!s.studio.dashboard.minimal?`<section class="st-backup"><div><strong>${vault.folder?'Backup folder · '+e(vault.folder.name):'Keep an independent copy'}</strong>
       <p class="st-backup-state">${vault.folder?e(folderText()):'Save your data and the app together, even if you change hosts.'}</p></div>
       <div class="st-actions">${button('portable','Save portable copy','download','','outline small')}${ib('settings','Backup settings','gear')}</div></section>`:''}</main>`
   tick()
