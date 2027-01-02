@@ -1,9 +1,10 @@
 import { pad, weekdays } from './dates.ts'
 import type { Timing } from './model.ts'
 
-// A block belongs to the undated week. Only the name can come from the plan.
+// Only linked actions can also drive the dated checklist.
 export type WeekBlock={
   id:string, item:string, title:string, days:number[], timing:Timing, color:string
+  repeat?:true
 }
 type Slice={block:WeekBlock,start:number,end:number}
 export type Allocation={block:WeekBlock,minutes:number,ranges:string[]}

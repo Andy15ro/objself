@@ -30,7 +30,7 @@ test('legacy orders migrate once, invalid activities and new settings are reject
   old.extras.order=old.extras.order.slice(0,10).reverse()
   const v=parseBackup(backup(old))
   assert.equal(v.extras.order[0],'ideas')
-  assert.equal(v.extras.order.length,13)
+  assert.equal(v.extras.order.length,14)
   assert.deepEqual(parseBackup(backup(v)),v)
   for(const bad of [
     p=>p.hidden.push('home'),p=>p.plan.gap=90,p=>p.habits.push({}),p=>p.alerts.quiet=1440,

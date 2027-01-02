@@ -1,6 +1,10 @@
+import {accents} from './personal.ts'
+import {landscape} from './landscape.ts'
+import type {Widget} from './personal.ts'
+import {liveWidget,treeWidget,visionWidget,finance,historyButtons,focusOptions} from './panels.ts'
 import type {State} from './model.ts'
 import {launch,personal,tool} from './views.ts'
-import {checked,checklist,getItem,timeLabel,position,slots} from './model.ts'
+import {checked,checklist,getItem,position,slots,routineTime} from './model.ts'
 import {heading,option,button,ib,idAttr,icon,escape as e} from './ui.ts'
 import {months,weekdays,formatDay,shift,weekday,yearOf,sequence} from './dates.ts'
 import {pages,categories,pageIcons} from './extras.ts'
@@ -31,29 +35,31 @@ export function dashboard(s:State,d:string){
   const priorities=reviews.find(r=>r.date===shift(d,-1))?.answers[4]
   const weekly=s.extras.priorities.find(p=>p.date===monday(d))?.text
   const sunday=weekday(d)===6
-  return head('Dashboard',formatDay(d),nav('focus','Focus mode','primary'))+`
-  <div class="st-stack">
-    ${launch(s,d)}
-    <section class="st-hero">
+  const widgets:Record<Widget,()=>string>={
+    daily:()=>`<section class="st-hero">
       <div class="st-ring" style="--pct:${rate}%"><strong>${rate}%</strong></div>
       <div><span class="st-kicker">Daily progress</span><h2>${list.length?done+' of '+list.length+' complete':'A clear schedule'}</h2>
       <p>${list.length?(open.length?'Take one activity at a time.':'You finished your checklist.'):'Pick your first activity for today.'}</p></div>
-      ${nav('today','Open today','outline')}</section>
-    ${stats(metric('Time left free',`<span id="free-now">${time(remaining(s,d)*60000)}</span>`,'Week-act estimate'),
-      metric('Current streak',record.current,'Fully completed days'),metric('Journal average',average,'This month · out of 10'),metric('Days left',daysLeft(d),'After today in '+y))}
-    ${sunday?`<div class="st-banner">${row('<strong>Your weekly review is ready</strong><p>Reflect on this week and plan the next.</p>',nav('review','Review','primary'))}</div>`:''}
-    <div class="st-grid">
-      ${card('Top three',top.map((i,n)=>row(`<div class="row"><b class="st-num">${n+1}</b><div>${i.favorite?icon('star',15)+' ':''}<strong>${e(i.title)}</strong><p>${e([getItem(s,i.parent)?.title,timeLabel(i.timing)].filter(Boolean).join(' · '))}</p></div></div>`,
+      ${nav('today','Open today','outline')}${landscape()}</section>`,
+    stats:()=>stats(metric('Time left free',`<span id="free-now">${time(remaining(s,d)*60000)}</span>`,'Week-act estimate'),
+      metric('Current streak',record.current,'Fully completed days'),metric('Journal average',average,'This month · out of 10'),metric('Days left',daysLeft(d),'After today in '+y)),
+    top:()=>card('Top three',top.map((i,n)=>row(`<div class="row"><b class="st-num">${n+1}</b><div>${i.favorite?icon('star',15)+' ':''}<strong>${e(i.title)}</strong><p>${e([getItem(s,i.parent)?.title,routineTime(s,i,d)].filter(Boolean).join(' · '))}</p></div></div>`,
       `<div class="row tight">${start('a/'+i.id,i.title)}${ib('toggle','Complete '+i.title,'check',idAttr(i.id)+` data-date="${d}"`,'outline')}</div>`)).join('')||
-      empty(list.length?'All done for today.':'Star activities in Today to bring them here.'),nav('today','Today','plain'))}
-      ${card('Reflection',`${priorities?'<p>From last night</p>'+text(priorities):''}${weekly?'<p>This week</p>'+text(weekly):''}
+      empty(list.length?'All done for today.':'Star activities in Today to bring them here.'),nav('today','Today','plain')),
+    evening:()=>card('Reflection',`${priorities?'<p>From last night</p>'+text(priorities):''}${weekly?'<p>This week</p>'+text(weekly):''}
         <p>${reviews.some(r=>r.date===d)?'Your evening review is saved.':'What made today worth remembering?'}</p>
-        <div class="st-actions">${button('evening','Evening review','pen',`data-date="${d}"`,'outline')}${nav('journal','Journal','plain')}</div>`)}
-    </div>
-    ${card('Goals · '+y,targets.map(({i,rate,label})=>`<button class="st-goal" data-act="metric" ${idAttr(i.id)}>
+        <div class="st-actions">${button('evening','Evening review','pen',`data-date="${d}"`,'outline')}${nav('journal','Journal','plain')}</div>`),
+    goals:()=>card('Goals · '+y,targets.map(({i,rate,label})=>`<button class="st-goal" data-act="metric" ${idAttr(i.id)}>
       <span>${e(i.title)} <small>${e(label)}</small></span><b>${rate}%</b>${meter(rate)}</button>`).join('')||empty('Add a goal to this year to see progress here.'),
-    button('year-now','Year plan','grid','','plain'))}
-    <div class="st-actions">${nav('review')}${nav('insights')}${nav('ideas')}</div>
+    button('year-now','Year plan','grid','','plain')),
+    live:()=>liveWidget(s,d),tree:()=>treeWidget(s,d),quote:()=>visionWidget(s),money:()=>finance(s,d.slice(0,7))
+  }
+  return head('Dashboard',formatDay(d),launch(s,d))+`
+  <div class="st-stack">
+    ${sunday?`<div class="st-banner">${row('<strong>Your weekly review is ready</strong><p>Reflect on this week and plan the next.</p>',nav('review','Review','primary'))}</div>`:''}
+    <div class="st-grid x-dashboard">${s.studio.widgets.filter(w=>w.visible).map(w=>
+      `<div class="${w.wide?'x-wide':'x-half'}">${widgets[w.key]()}</div>`).join('')}</div>
+    <div class="x-shortcuts">${nav('smart','Smart Day','plain')}${tool('now','What now?','spark','','plain')}${tool('log','Log time','plus','','plain')}${nav('explore','Explore','plain')}${historyButtons()}</div>
   </div>`
 }
 
@@ -69,8 +75,9 @@ export function focusPage(s:State,d:string,chosen:string){
     if(!targets.has('a/'+i.id)) targets.set('a/'+i.id,i.title+' · '+i.year)
   const logs=x.sessions.slice().reverse()
   return head('Focus','Time tracker',`<div class="st-actions">${tool('log','Log time','plus')}${ib('fullscreen','Toggle fullscreen','expand','','outline')}</div>`)+`<div class="st-stack">
-    <section class="st-focus card">
-      <span class="eyebrow">${t?t.started?'In focus':'Paused':'Ready when you are'}</span>
+    <section class="st-focus card" data-scene="${s.studio.flow.scene}">
+      ${focusOptions(s)}
+      <span class="eyebrow" data-phase>${t?t.started?'In focus':'Paused':'Ready when you are'}</span>
       <strong class="st-clock" data-timer>${clockText(t?elapsed(t):0)}</strong>
       ${t?`<h2>${e(t.title)}</h2><div class="st-actions">${button(t.started?'pause':'resume',t.started?'Pause':'Resume','clock','','outline')}
         ${button('finish-focus','Finish & log','check','','primary')}</div>
@@ -80,7 +87,7 @@ export function focusPage(s:State,d:string,chosen:string){
       <p>${t?'The timer continues while the app is closed.':'Start a timer for a plan item or a personal Week-act activity.'}</p>
     </section>
     <div class="st-grid">${card('Today',compareTable(comparison(s,[d],true)))}
-    ${card('Recent sessions',logs.slice(0,20).map(f=>row(`<strong>${e(f.title)}</strong><p>${formatDay(f.date,'brief')} · ${clockText(f.ms)}</p>`,
+    ${card('Recent sessions',logs.slice(0,20).map(f=>row(`<strong>${e(f.title)}</strong><p>${formatDay(f.date,'brief')} · ${clockText(f.ms)}${s.studio.logs.some(r=>r.id===f.id)?' · '+s.studio.logs.find(r=>r.id===f.id)!.interruptions+' pauses':''}</p>`,
       ib('delete-session','Move session to trash','trash',idAttr(f.id)))).join('')||empty('Finish a session to log your time.'))}</div></div>`
 }
 export function insights(s:State,month:string,today:string){
@@ -171,7 +178,7 @@ export function appearance(s:State){
   const x=s.extras
   return heading('Appearance & navigation')+`<div class="stack st-form">
     <label>Display<select id="st-mode">${['light','dark','auto'].map(k=>option(k,k==='auto'?'System':k[0].toUpperCase()+k.slice(1),x.mode===k)).join('')}</select></label>
-    <div class="st-actions">${['forest','ocean','plum','clay'].map(k=>button('accent',k,'',idAttr(k)+` aria-pressed="${k===x.accent}" data-accent="${k}"`,'outline st-color')).join('')}</div>
+    <div class="st-actions">${accents.map(k=>button('accent',k,'',idAttr(k)+` aria-pressed="${k===x.accent}" data-accent="${k}"`,'outline st-color')).join('')}</div>
     <label class="row"><input type="checkbox" id="st-motion" ${x.motion?'checked':''}> Subtle animations</label>
     <p>The first four visible sections appear on your phone. Hidden sections are still available in search.</p>
     <div>${x.order.map((k,i)=>row(`${icon(pageIcons[k],18)} &nbsp; ${pages[k]}`,`<div class="row tight">${k==='home'?'':ib('z-visible',(s.plus.hidden.includes(k)?'Show ':'Hide ')+pages[k],s.plus.hidden.includes(k)?'hide':'eye',idAttr(k))}${ib('nav-up','Move '+pages[k]+' up','up',idAttr(k)+(i?'':' disabled'))}

@@ -1,13 +1,14 @@
 import type {State,JournalEntry,Tracker} from './model.ts'
 import type {WeekBlock} from './budget.ts'
 import {validDay,weekday} from './dates.ts'
+import {accents} from './personal.ts'
 
 export const pages={home:'Dashboard',today:'Today',weekact:'Week-act',plan:'Year plan',journal:'Journal',
   focus:'Focus',insights:'Insights',review:'Weekly review',progress:'Progress',ideas:'Brain Dump',
-  smart:'Smart Day',audit:'Time Audit',life:'My life'}
+  smart:'Smart Day',audit:'Time Audit',life:'My life',explore:'Explore'}
 export type Page=keyof typeof pages
 export const pageIcons:Record<Page,string>={home:'target',today:'calendar',weekact:'donut',plan:'grid',
-  journal:'book',progress:'bars',focus:'clock',insights:'trend',review:'week',ideas:'note',smart:'spark',audit:'audit',life:'heart'}
+  journal:'book',progress:'bars',focus:'clock',insights:'trend',review:'week',ideas:'note',smart:'spark',audit:'audit',life:'heart',explore:'compass'}
 export const categories=['Idea','Shopping','Project','Reading','Learning','Other']
 export type Idea={id:string,date:string,text:string,category:string}
 export type Evening={date:string,answers:string[],scores:number[]}
@@ -47,7 +48,7 @@ export function validateExtras(s:State,validateRemoved:(row:Removed)=>void){
     }
   }
   keys(x,Object.keys(defaults()).join(' '))
-  must(['light','dark','auto'].includes(x.mode) && ['forest','ocean','plum','clay'].includes(x.accent) && typeof x.motion==='boolean')
+  must(['light','dark','auto'].includes(x.mode) && accents.includes(x.accent) && typeof x.motion==='boolean')
   must(Array.isArray(x.order)&&x.order.length===Object.keys(pages).length&&new Set(x.order).size===x.order.length&&
     x.order.every(k=>typeof k==='string'&&Object.hasOwn(pages,k)))
   each(x.ideas,'id date text category',v=>v.id,v=>must(id(v.id)&&validDay(v.date)&&name(v.text,2000)&&categories.includes(v.category)))

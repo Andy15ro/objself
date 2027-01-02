@@ -1,11 +1,14 @@
 import { $, $$, icon, ib, brand, button, heading, escape as e, count } from './ui.ts'
-import { shift, yearOf, localDay, suggest, validDay, formatDay } from './dates.ts'
+import { shift, yearOf, localDay, suggest, validDay, formatDay, weekdays } from './dates.ts'
 import { getItem, active, slots, uid, addItem, archive, copyPlan, schedule, toggle, skip, stopFrom,
-  checked, reorder, parseBackup, backup, position, writeEntry, noteLimit, remove, recoverItem, blank } from './model.ts'
+  checked, reorder, parseBackup, backup, position, writeEntry, noteLimit, remove, recoverItem, blank,
+  followsWeek,weekActions,setWeekDays,saveWeekBlock } from './model.ts'
 import {Vault,template,portable,folderSupported,readCopy} from './vault.ts'
 import {pages,pageIcons} from './extras.ts'
 import {remember} from './plus.ts'
 import {Hub} from './hub.ts'
+import {Desk} from './desk.ts'
+import {historyButtons} from './panels.ts'
 import type {Page} from './extras.ts'
 import {dashboard,focusPage,insights,reviewPage,ideasPage,allPages,bin,appearance,eveningForm,priorityForm,ideaForm,convertForm,metricForm} from './studio.ts'
 import {focus,clockText,elapsed,convert,setMetric,monday,remaining,time} from './stats.ts'
@@ -17,12 +20,13 @@ import type { PlanView, Editor } from './plan.ts'
 import { todayPage, dayPanel, taskMenu, scheduleForm, readRule, updateSchedule } from './day.ts'
 import type { ScheduleView } from './day.ts'
 import { progress, trackerForm, trackerMenu, manageTrackers, updateTracker, trackers } from './progress.ts'
-import { weekActPage, weekForm, updateWeekForm, dayBreakdown, blockTitle } from './weekact.ts'
+import { weekActPage, weekForm, updateWeekForm, dayBreakdown, blockTitle,weekSyncForm } from './weekact.ts'
 import { journalPage, journalStatus, refreshJournal, journalList, entryAt, completedNotes, inMonth, stepMonth } from './journal.ts'
 import type { JournalView } from './journal.ts'
 
 let vault:Vault
 let hub:Hub
+let desk:Desk
 const seed=$('#seed')
 function portableShell(){
   if(!seed) return ''
@@ -43,6 +47,7 @@ function applyTheme(s:State){
   html.dataset.dark=String(mode==='dark'||(mode==='auto'&&prefersDark.matches))
   html.dataset.accent=accent
   html.dataset.motion=String(motion)
+  for(const btn of $$('[data-act=theme]'))btn.setAttribute('aria-pressed',html.dataset.dark)
   $('meta[name=theme-color]')?.setAttribute('content',html.dataset.dark==='true'?'#111a17':'#F8F9F6')
 }
 prefersDark.addEventListener('change',()=>{if(store)applyTheme(state())})
@@ -105,10 +110,11 @@ function render() {
   const oldWidth=$<HTMLElement>('.bar i')?.style.width
   const railScroll=$('.rail nav')?.scrollTop||0
   const screen=page==='home'?dashboard(s,today):page==='focus'?focusPage(s,today,chosen):page==='review'?reviewPage(s,report,today):
-    page==='ideas'?ideasPage(s,filter):page==='insights'?insights(s,month,today):
+    page==='explore'?desk.screen():page==='ideas'?ideasPage(s,filter):page==='insights'?insights(s,month,today):
     page==='plan'?plan(s,pv):page==='today'?todayPage(s,day,today,weekly):
-    page==='weekact'?weekActPage(s):page==='journal'?journalPage(s,journal,today,store.pending):page==='progress'?progress(s,gv,today):hub.screen(page,today)
-  const topTools=ib('z-find','Find anything · Ctrl K','search')+(hub.lock.active?ib('z-lock','Lock now','device'):'')
+    page==='weekact'?weekActPage(s,today):page==='journal'?journalPage(s,journal,today,store.pending):page==='progress'?progress(s,gv,today):hub.screen(page,today)
+  const theme=`<button type="button" class="ib theme-switch" data-act="theme" title="Dark mode" aria-label="Dark mode" aria-pressed="${document.documentElement.dataset.dark}">${icon('moon')}${icon('sun')}</button>`
+  const topTools=ib('z-find','Find anything · Ctrl K','search')+theme+(hub.lock.active?ib('z-lock','Lock now','device'):'')
   app.innerHTML=`<div class="rail">${brand}<div class="z-rail">${topTools}${ib('z-now','What now?','spark')}</div><nav aria-label="Main">${nav}</nav>
     <div class="rail-foot">${button('settings','Settings','gear','','plain')}
     <div>${icon(cloud?'check':'device',16)}<span class="local-state" role="status">${syncText()}</span></div></div></div>
@@ -116,7 +122,7 @@ function render() {
     <main class="${page==='today' && weekly?'weekly':page}">
     ${seed?`<div class="st-banner">${rowPortable()}</div>`:''}
     <button class="st-warning" data-act="settings" hidden></button>
-    ${s.extras.timer&&page!=='focus'?button('nav',`<span data-timer>${clockText(elapsed(s.extras.timer))}</span> ${e(s.extras.timer.title)}`,'clock','data-page="focus"','st-running'):''}
+    ${s.extras.timer&&page!=='focus'?button('nav',`<span data-phase></span> <span data-timer>${clockText(elapsed(s.extras.timer))}</span> ${e(s.extras.timer.title)}`,'clock','data-page="focus"','st-running'):''}
     ${screen}
     ${page==='home'?`<section class="st-backup"><div><strong>${vault.folder?'Backup folder · '+e(vault.folder.name):'Keep an independent copy'}</strong>
       <p class="st-backup-state">${vault.folder?e(folderText()):'Save your data and the app together, even if you change hosts.'}</p></div>
@@ -143,8 +149,7 @@ function rowPortable(){
 }
 function tick(){
   hub.tick(today)
-  const t=state().extras.timer
-  if(t) for(const label of $$('[data-timer]')) label.textContent=clockText(elapsed(t))
+  desk.tick(hub.lock.locked)
   const folder=$('#folder-status')
   if(folder) folder.textContent=folderText()
   if(vault.folder && $('.st-backup-state')) $('.st-backup-state').textContent=folderText()
@@ -320,13 +325,19 @@ function advance(skipped=false) {
   if(!mobile.matches) $('#quick')?.focus({preventScroll:true})
 }
 function startSchedule(v:ScheduleView) {
+  if(v.item&&followsWeek(state(),v.item)){
+    const blocks=state().weekAct.filter(b=>b.item===v.item)
+    modal(heading('Week-act routine')+`<div class="stack"><p>Edit these blocks to change the days in Today. Turn off Repeat in Today to return to manual scheduling.</p>
+      ${blocks.map(b=>button('wa-edit',e(blockTitle(state(),b))+' · '+b.days.map(n=>weekdays[n]).join(', '),'pen',`data-id="${b.id}"`,'outline')).join('')}</div>`)
+    return
+  }
   sv=v
   modal(scheduleForm(state(),v))
   updateSchedule(state(),v)
 }
 function saveSchedule() {
   const rule=readRule(sv)
-  const inputs=$$<HTMLInputElement>('input[name=items]')
+  const inputs=$$<HTMLInputElement>('input[name=items]:not(:disabled)')
   const one=$<HTMLInputElement>('input[name=mode]:checked').value==='once'
   if(one && inputs.some(i=>i.defaultChecked&&!i.checked && checked(state(),i.value,rule.start))) {
     message('Uncheck completed items in the checklist first.')
@@ -394,6 +405,7 @@ async function deviceAction(act:string){
     if(act==='forget-folder') await vault.disconnect()
     if(act==='keep-cloud'){
       const current=await cloud!.useAccount()
+      store.clearHistory()
       store.committed=store.value=current
       vault.record(current,'Account')
       pv=newPlanView(current,current.preferences.lastYear)
@@ -415,6 +427,7 @@ function settings() {
     ${cloud?`<p>Open this address with the same account on your phone and computer. Last cloud save · ${e(saved)}</p>
       <p>To move an existing plan here, download its JSON backup on the original device and restore it below.</p>`:
       '<p>Objself saves your data in this browser. Download a backup before clearing site data or moving to a new device.</p>'}</div>
+    ${historyButtons()}
     ${button('appearance','Appearance & navigation','gear','','outline')}
     ${hub.tools()}
     ${cloud?`${cloud.sessionExpired?'<a class="btn primary" href="/login">Sign in again</a>':button('sync','Sync now','loop','','outline')}
@@ -506,18 +519,25 @@ function action(btn:HTMLElement) {
   if(act==='reload') {location.reload();return}
   const s=state(), ed=edit||pv.editor
   if(store.failure && !['retry','discard','draft-export','portable'].includes(act!)) return
+  if(act?.startsWith('x-')){desk.click(act.slice(2),id);return}
   if(act?.startsWith('z-')){hub.click(act.slice(2),id,date);return}
   switch(act) {
     case 'all-pages':modal(allPages(s));break
     case 'year-now':openPlan(yearOf(today));break
     case 'bin':modal(bin(s));break
     case 'recover':
-      change(d=>recoverItem(d,id));render();modal(bin(state()));break
+        change(d=>recoverItem(d,id,today));render();modal(bin(state()));break
     case 'appearance':modal(appearance(s));break
+    case 'theme':
+      change(d=>d.extras.mode=document.documentElement.dataset.dark==='true'?'light':'dark')
+      applyTheme(state());break
     case 'accent':case 'nav-up':case 'nav-down':{
       const top=sheet.scrollTop
       change(d=>{
-        if(act==='accent') d.extras.accent=id
+        if(act==='accent'){
+          d.extras.accent=id
+          if(id==='midnight'||id==='amoled')d.extras.mode='dark'
+        }
         else {
           const order=d.extras.order,i=order.indexOf(id as Page),j=i+(act==='nav-up'?-1:1)
           if(order[j]) [order[i],order[j]]=[order[j],order[i]]
@@ -602,6 +622,7 @@ function action(btn:HTMLElement) {
     case 'jr-confirm-delete':
       change(d=>remove(d,'journal',journal.date,today))
       close();render();message('Entry deleted');break
+    case 'wa-sync':modal(weekSyncForm(s,today));break
     case 'wa-details':modal(dayBreakdown(s,Number(btn.dataset.day)));break
     case 'wa-plan':case 'wa-add':case 'wa-edit':{
       const current=s.weekAct.find(b=>b.id===id)
@@ -619,7 +640,7 @@ function action(btn:HTMLElement) {
     }
     case 'wa-remove':{
       const current=s.weekAct.find(b=>b.id===id)!
-      const question=`Remove “${blockTitle(s,current)}” from all its selected days? Your year plan and checklist will stay the same.`
+      const question=`Remove “${blockTitle(s,current)}” from all its selected days? ${current.repeat?'Today will follow the remaining blocks. Completed days are kept.':'Your year plan and checklist will stay the same.'}`
       modal(heading('Remove from Week-act?')+`<div class="stack"><p>${e(question)}</p>
         ${button('wa-confirm','Remove','','data-id="'+id+'"','primary destructive')}
         ${button('wa-edit','Cancel','','data-id="'+id+'"','outline')}</div>`)
@@ -697,6 +718,12 @@ function action(btn:HTMLElement) {
     case 'confirm-stop':
       change(d=>stopFrom(d,task.id,task.date));close();render();break
     case 'inspect':inspect={date,id};showDay();break
+    case 'month-jump':{
+      const jump=$<HTMLSelectElement>('#jump')
+      jump.value=pos!
+      jump.dispatchEvent(new Event('change',{bubbles:true}))
+      break
+    }
     case 'list':gv.list=!gv.list;render();break
     case 'track':newTracker(id?getItem(s,id).year:gv.year,id);break
     case 'color':$<HTMLInputElement>('[name=color]').value=btn.dataset.color!;updateTracker(s);break
@@ -794,6 +821,15 @@ function studioSubmit(form:HTMLFormElement){
 document.addEventListener('submit',ev=>{
   ev.preventDefault()
   const form=ev.target as HTMLFormElement
+  if(hub?.lock.locked&&form.dataset.tool!=='unlock')return
+  if(form.dataset.desk){
+    const submitter=$<HTMLButtonElement>('[type=submit]',form)
+    if(submitter.disabled||store.failure)return
+    submitter.disabled=true
+    void desk.submit(form).catch(error=>$('.form-error',form).textContent=error instanceof Error?error.message:'Unable to save.')
+      .finally(()=>submitter.disabled=false)
+    return
+  }
   if(form.dataset.tool){
     const submitter=form.querySelector<HTMLButtonElement>('[type=submit],button:not([type])')
     if(submitter?.disabled)return
@@ -816,14 +852,20 @@ document.addEventListener('submit',ev=>{
     else { close();render() }
   }
   if(form.id==='schedule') saveSchedule()
+  if(form.id==='wa-sync'){
+    const selected=new Set(new FormData(form).getAll('sync'))
+    vault.record(state(),'Before Week-act sync')
+    change(s=>{
+      for(const i of weekActions(s,today))if(selected.has(i.id)!==followsWeek(s,i.id))
+        setWeekDays(s,i.id,selected.has(i.id),today)
+    })
+    close();render();message('Today updated from Week-act')
+  }
   if(form.id==='week-form') {
     const block=updateWeekForm(state(),form)
     if(!block) return
-    change(s=>{
-      const index=s.weekAct.findIndex(b=>b.id===block.id)
-      if(index<0) s.weekAct.push(block)
-      else s.weekAct[index]=block
-    })
+    if(block.repeat&&!followsWeek(state(),block.item))vault.record(state(),'Before Week-act sync')
+    change(s=>saveWeekBlock(s,block,today))
     close();render();message('Week-act updated')
   }
   if(form.id==='tracker') saveTracker(form)
@@ -942,6 +984,12 @@ document.addEventListener('keydown',ev=>{
   }
   if(ev.key==='Escape'&&!sheet.open) leaveFullscreen()
   const el=ev.target as HTMLElement
+  if((ev.ctrlKey||ev.metaKey)&&!ev.altKey&&['z','y'].includes(ev.key.toLowerCase())&&store&&!sheet.open&&
+      !el.closest('input,textarea,select,[contenteditable]')){
+    ev.preventDefault()
+    travel(ev.shiftKey||ev.key.toLowerCase()==='y')
+    return
+  }
   const offsets:Record<string,number>={ArrowRight:7,ArrowLeft:-7,ArrowDown:1,ArrowUp:-1}
   if(ev.key==='Escape' && !sheet.open && pv.editor) close()
   if(!offsets[ev.key]) return
@@ -973,15 +1021,29 @@ document.addEventListener('keydown',ev=>{
 })
 document.addEventListener('pointerdown',()=>hub?.activity())
 document.addEventListener('dragstart',ev=>{
+  const widget=(ev.target as HTMLElement).closest<HTMLElement>('[data-widget]')
+  if(widget&&desk){
+    desk.dragged=widget.dataset.widget!
+    ev.dataTransfer?.setData('text/plain',desk.dragged)
+    return
+  }
   const slot=(ev.target as HTMLElement).closest<HTMLElement>('[data-move]')
   if(!slot)return
   hub.dragged=slot.dataset.move!
   ev.dataTransfer?.setData('text/plain',hub.dragged)
 })
 document.addEventListener('dragover',ev=>{
+  if(desk?.dragged&&(ev.target as HTMLElement).closest('[data-widget]'))ev.preventDefault()
   if(hub?.dragged&&(ev.target as HTMLElement).closest('[data-move]'))ev.preventDefault()
 })
 document.addEventListener('drop',ev=>{
+  const widget=(ev.target as HTMLElement).closest<HTMLElement>('[data-widget]')
+  if(desk?.dragged&&widget&&!hub.lock.locked){
+    ev.preventDefault()
+    desk.layout('move',desk.dragged,widget.dataset.widget!)
+    desk.dragged=''
+    return
+  }
   const slot=(ev.target as HTMLElement).closest<HTMLElement>('[data-move]')
   if(hub?.dragged&&slot){
     ev.preventDefault()
@@ -989,7 +1051,7 @@ document.addEventListener('drop',ev=>{
     hub.dragged=''
   }
 })
-document.addEventListener('dragend',()=>{if(hub)hub.dragged=''})
+document.addEventListener('dragend',()=>{if(hub)hub.dragged='';if(desk)desk.dragged=''})
 window.addEventListener('afterprint',()=>$('#paper')?.replaceChildren())
 window.addEventListener('beforeunload',event=>{
   vault?.flush()
@@ -1020,6 +1082,7 @@ async function sync(manual=false) {
     const next=await cloud.poll(ready)
     syncIssue=''
     if(next){
+      store.clearHistory()
       store.committed=store.value=next
       vault.record(next,'From account')
       hub.mirror.queue(next)
@@ -1036,6 +1099,13 @@ async function sync(manual=false) {
     for(const note of $$('.local-state')) note.textContent=syncText()
   }
 }
+function travel(redo:boolean){
+  if(!store.travel(redo)){message(redo?'Nothing to redo':'Nothing to undo');return}
+  resetPanels()
+  pv=newPlanView(state(),pv.year)
+  render()
+  message(redo?'Change redone':'Change undone')
+}
 async function init() {
   if(remote) cloud=new Cloud()
   const payload=seed?.textContent?JSON.parse(seed.textContent):null
@@ -1049,6 +1119,7 @@ async function init() {
   vault=new Vault(cloud?'account:'+cloud.owner:initial?'file:'+initial.id:'local')
   await vault.open().catch(()=>vault.warning='Device history unavailable. Download a backup.')
   store=new Workspace(repo,s)
+  desk=new Desk({state,change,render,navigate,modal,close:resetPanels,message,today:()=>today,travel})
   hub=new Hub({state,change,render,navigate,page:()=>page,modal,close:resetPanels,message,
     download:saveFile,preview:previewRestore,settings,latest:()=>vault.last},vault.key)
   store.onCommit=value=>{

@@ -8,6 +8,7 @@ import {escape as e,heading,ib,button,icon,option,idAttr} from './ui.ts'
 import {planDay,whatNow,choices,recovery,clockAt,nowMinute,auditRows} from './planner.ts'
 import {game,balance,pace,habitStats,pixels,pixelModes,observations} from './lifestyle.ts'
 import {tables} from './reports.ts'
+import {trophies} from './features.ts'
 
 export const tool=(name:string,label:string,glyph='',id='',cls='outline')=>button('z-'+name,label,glyph,idAttr(id),cls)
 export const mini=(name:string,label:string,glyph:string,id='',extra='')=>ib('z-'+name,label,glyph,idAttr(id)+' '+extra)
@@ -32,8 +33,8 @@ const energies=(key:string,label:string,level:number)=>`<label>${label}<select n
 const startFocus=(key:string,title:string)=>ib('focus-pick','Focus on '+title,'clock',idAttr(key))
 export const launch=(s:State,today:string)=>{
   const current=s.plus.game.enabled?game(s,today):null
-  return `<div class="z-launch">${tool('now','What now?','spark','','primary')}${nav('smart')}${tool('log','Log time','plus','','plain')}${nav('life')}
-    ${current?tool('tab','Level '+current.level+' · '+current.xp+' XP','star','4','z-level'):''}</div>`
+  return `<div class="z-launch">${current?tool('tab','Level '+current.level+' · '+current.xp+' XP','star','4','z-level'):''}
+    ${ib('x-layout','Customize dashboard','layout','','outline')}${button('nav','Focus','play','data-page="focus"','outline')}${button('x-quick','Quick Add','plus','','primary')}</div>`
 }
 export function smartPage(s:State,d:string,today:string,from:number){
   const v=planDay(s,d,from),c=s.plus.plan
@@ -57,6 +58,7 @@ export function smartPage(s:State,d:string,today:string,from:number){
         <p>${c.gap} min between flexible tasks · ${c.minutes} min by default. Fixed times stay in place.</p>
         <p>Drag flexible activities or use the arrows. Start times are suggestions. Log time separately.</p>
         <div class="st-actions">${tool('reset-order','Reset order','loop','','plain small')}${nav('weekact')}</div>`)}
+      ${v.deferred.length?card('Set aside for today',info('Energy mode · Still available in Today.')+v.deferred.map(r=>split(e(r.title),mins(r.minutes))).join(''),d===today?button('x-energy','Energy','sun','','plain'):''):''}
       ${card('Needs more time',v.missing.map(r=>split('<b>'+e(r.title)+'</b><p>'+mins(r.minutes)+'</p>',
        mini('first','Plan first','up',r.key)+mini('slot','Options','more',r.key))).join('')||info('All flexible activities fit the available time.'))}
       ${card('Quick actions',`<div class="st-actions">${tool('log','Log time','plus')}${nav('today')}${tool('alerts','Reminders','clock')}</div>`)}
@@ -170,7 +172,8 @@ function awards(s:State,d:string){
     tool('game',cfg.enabled?'Configure':'Enable','gear'))}
     ${cfg.enabled?`<div class="st-hero"><div><span class="st-kicker">Level ${g.level}</span><h2>${g.xp} XP</h2><p>${250-g.xp%250} to next level</p></div>
       <div><span class="st-kicker">Weekly challenge</span><h2>${g.weekly} / ${cfg.goal}</h2><p>${g.weekly>=cfg.goal?'Challenge complete':'Tasks completed'}</p></div></div>
-    ${card('Medals',`<div class="z-badges">${g.badges.map(([title,on])=>`<span class="${on?'earned':''}">${icon('star',24)}${title}</span>`).join('')}</div>`)}
+    ${card('Medals',`<div class="z-badges">${g.badges.map(([title,on])=>`<span class="${on?'earned':''}">${icon('star',24)}${title}</span>`).join('')}
+      ${trophies(s,d).map(([title,on,progress])=>`<span class="${on?'earned':''}">${icon('star',24)}${title}<small>${progress}</small></span>`).join('')}</div>`,button('x-wake','Log wake time','sun','','outline small'))}
     ${card('Rewards · '+g.available+' XP available',cfg.rewards.map(r=>split('<b>'+e(r.title)+'</b><p>'+r.xp+' XP</p>',r.claimed?info('Claimed '+r.claimed):
       button('z-claim','Claim','star',idAttr(r.id)+(r.xp>g.available?' disabled':''),'outline small'))).join('')||info('Choose something you look forward to.'),tool('reward','New','plus'))}`:''}</div>`
 }

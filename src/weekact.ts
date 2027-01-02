@@ -1,9 +1,9 @@
 import { $, $$, icon, button, heading, escape as e, idAttr, option } from './ui.ts'
-import { allDays, getItem, timeLabel, timingValid, uid } from './model.ts'
+import { allDays, getItem, timeLabel, timingValid, uid, followsWeek,weekActions } from './model.ts'
 import type { State, Timing } from './model.ts'
 import { dayMinutes, duration, weekBudget } from './budget.ts'
 import type { Allocation, Budget, WeekBlock } from './budget.ts'
-import { weekdays } from './dates.ts'
+import { weekdays,localDay,yearOf } from './dates.ts'
 import { palette } from './progress.ts'
 
 export const dayNames=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday']
@@ -19,7 +19,7 @@ function donut(b:Budget) {
     total+=minutes
     return `${block.color} ${100*start/dayMinutes}% ${100*total/dayMinutes}%`
   })
-  stops.push(`#e8eeea ${100*total/dayMinutes}% 100%`)
+  stops.push(`var(--free-ring,#e8eeea) ${100*total/dayMinutes}% 100%`)
   return `<span class="wa-ring" style="background:conic-gradient(${stops.join(',')})">
     <span><strong class="${b.planned>=60 && b.planned%60?'wa-long':''}">${lengthLabel(b.planned).replace(' h ','h ').replace(' min','m')}</strong>planned</span></span>`
 }
@@ -27,13 +27,24 @@ function entry(s:State,part:Allocation,day:number) {
   const {block,minutes,ranges}=part
   const title=e(blockTitle(s,block))
   return `<button type="button" class="wa-entry" style="--accent:${block.color}" data-act="wa-edit" ${idAttr(block.id)} ${blockDay(day)}>
-    <strong>${title}</strong>
+    <strong>${block.repeat&&block.days.includes(day)?icon('loop',14)+' ':''}${title}</strong>
     ${ranges.length?`<span class="wa-ranges">${ranges.join('<br>')}</span>`:''}
     <span class="wa-share"><span>${lengthLabel(minutes)}</span><b>${percent(minutes)}</b></span>
   </button>`
 }
 const addButton=(day:number)=>button('wa-add','Add','plus',blockDay(day)+` aria-label="Add activity to ${dayNames[day]}"`,'plain wa-add')
-export function weekActPage(s:State) {
+export function weekSyncForm(s:State,today:string){
+  return heading('Sync to Today')+`<form id="wa-sync" class="stack">
+    <p>Checked actions repeat only on their Week-act days, starting today or when their plan year begins. This replaces their upcoming schedules. Completed days and skips are kept.</p>
+    <div>${weekActions(s,today).map(i=>{
+      const days=allDays.filter(n=>s.weekAct.some(b=>b.item===i.id&&b.days.includes(n)))
+      return `<label class="st-row wa-link"><input type="checkbox" name="sync" value="${i.id}" checked>
+        <span><strong>${e(i.title)}</strong> · ${i.year}<br>${days.map(n=>weekdays[n]).join(' · ')}
+        <small>${followsWeek(s,i.id)?'Synced · uncheck to stop':s.rules.some(r=>r.item===i.id&&r.end>=today)?'Replaces current schedule':'New routine'}</small></span></label>`
+    }).join('')}</div>
+    <button class="btn primary" type="submit">Apply to Today</button></form>`
+}
+export function weekActPage(s:State,today=localDay()) {
   const {days}=weekBudget(s.weekAct)
   const total=days.reduce((sum,d)=>sum+d.planned,0)
   const available=dayMinutes*7-total
@@ -43,7 +54,7 @@ export function weekActPage(s:State) {
     ${button('wa-add','Add activity','plus','','primary')}</div>
   </header>
   <div class="wa-info">
-    <p>One weekly routine, separate from your daily checklist.</p>
+    ${weekActions(s,today).length?button('wa-sync','Sync to Today','loop','','outline small'):'<p>Link an action from your year plan to repeat it in Today.</p>'}
     <div class="wa-totals">${icon('clock',16)}<strong>${lengthLabel(total)} planned</strong><span>${lengthLabel(available)} free</span></div>
   </div>
   <div class="wa-board" aria-label="Weekly time budget">
@@ -93,6 +104,7 @@ export function weekForm(s:State,day:number,block?:WeekBlock,fromPlan=false) {
     </fieldset>
     <label ${planned?'hidden':''}>Activity name<input name="title" maxlength="120" autocomplete="off" placeholder="e.g. Sleep or lunch" value="${e(block?.title||'')}" required ${planned?'disabled':''}></label>
     <label ${planned?'':'hidden'}>Action or goal<select name="item" required ${planned?'':'disabled'}><option value="">Choose from year plan</option>${options}</select></label>
+    <div class="hint wa-repeat" hidden><label class="row"><input type="checkbox" name="repeat" ${block?.repeat?'checked':''}>Repeat in Today</label><p></p></div>
     <fieldset class="wa-days">
       <legend>Days</legend>
       <div class="weekdays">${weekdays.map((name,n)=>`<label>
@@ -129,6 +141,14 @@ export function updateWeekForm(s:State,form:HTMLFormElement,changed=''):WeekBloc
   const custom=$<HTMLInputElement>('[name=source]:checked',form).value==='custom'
   title.parentElement!.hidden=title.disabled=!custom
   item.parentElement!.hidden=item.disabled=custom
+  const repeat=input(form,'repeat'),target=getItem(s,item.value)
+  const canRepeat=!custom&&target?.kind==='action'&&!target.archived&&target.year>=yearOf(localDay())
+  $('.wa-repeat',form).hidden=repeat.disabled=!canRepeat
+  if(changed==='item'&&canRepeat)repeat.checked=followsWeek(s,item.value)||!s.weekAct.some(b=>b.item===item.value)
+  const synced=followsWeek(s,item.value)
+  $('.wa-repeat p',form).textContent=repeat.checked?
+    'Only on the selected days across all blocks for this action. Replaces its upcoming schedule. Completed days stay saved.':
+    synced?'Saving will stop the routine for this action in Today.':'Keep the current checklist schedule separate.'
   const start=input(form,'start'),end=input(form,'end'),minutes=input(form,'minutes')
   const color=input(form,'color')
   if(changed==='item' && item.value) {
@@ -169,6 +189,7 @@ export function updateWeekForm(s:State,form:HTMLFormElement,changed=''):WeekBloc
   const block:WeekBlock={id:form.dataset.id||uid(),item:custom?'':item.value,title:custom?title.value.trim():'',
     color:color.value,days,timing}
   const others=s.weekAct.filter(b=>b.id!==block.id)
+  if(canRepeat&&repeat.checked)block.repeat=true
   const {issue}=weekBudget([...others,block])
   if(issue?.overlap) {
     const other=issue.overlap.find(b=>b!==block)!

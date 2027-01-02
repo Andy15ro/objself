@@ -3,10 +3,53 @@ import assert from 'node:assert/strict'
 import {blank,addItem,archive,allDays,checklist,totals,backup,parseBackup,timingValid} from '../src/model.ts'
 import {weekBudget,duration} from '../src/budget.ts'
 import {weekActPage,weekForm,dayBreakdown} from '../src/weekact.ts'
+import {saveWeekBlock,setWeekDays,scheduled,schedule,skip,toggle,remove,recoverItem,stopFrom,routineTime} from '../src/model.ts'
+import {weekSyncForm} from '../src/weekact.ts'
+import {historyRows} from '../src/stats.ts'
 
 const custom=(id,days,timing)=>({id,days,timing,title:id,item:'',color:'#ca3927'})
 const sleep=custom('Sleep',allDays,{start:'23:00',end:'07:00'})
 const lunch=custom('Lunch',[0,1,2,3,4],{start:'12:00',end:'12:30'})
+test('Week-act sync replaces a daily routine, combines blocks and keeps past checks and skips',()=>{
+  const s=blank(),g=addItem(s,2027,'goal',1,'Learn'),a=addItem(s,2027,'action',0,'English',g.id)
+  const item=a.id,today='2027-01-04'
+  schedule(s,{item,start:'2027-01-01',end:'2027-12-31',days:allDays})
+  toggle(s,item,'2027-01-02',today)
+  skip(s,item,'2027-01-13')
+  const linked={...custom('reading',[0,2],{minutes:30}),title:'',item}
+  s.weekAct.push(sleep,lunch,linked)
+  assert.match(weekSyncForm(s,today),/Mon · Wed/)
+  setWeekDays(s,item,true,today)
+  assert.deepEqual(['03','04','05','06','07','11','13'].map(n=>scheduled(s,a,'2027-01-'+n)),[true,true,false,true,false,true,false])
+  assert.equal(s.completions.length,1)
+  assert.equal(historyRows(s,'2027-01-07').length,5)
+  saveWeekBlock(s,{...linked,id:'extra',days:[0,4],timing:{minutes:15},repeat:true},today)
+  assert.equal(checklist(s,today).length,1)
+  assert.equal(routineTime(s,a,today),'30 min · 15 min')
+  assert.equal(checklist(s,'2027-01-08').length,1)
+  remove(s,'weekAct','extra',today)
+  assert.equal(checklist(s,'2027-01-08').length,0)
+  recoverItem(s,s.extras.trash[0].id,today)
+  assert.equal(checklist(s,'2027-01-08').length,1)
+  assert.deepEqual(parseBackup(backup(s)),s)
+  stopFrom(s,item,'2027-01-08')
+  assert.equal(s.weekAct.some(b=>b.repeat),false)
+  assert.equal(checklist(s,'2027-01-11').length,0)
+})
+test('a linked night repeats only on its start day and edits take effect from today',()=>{
+  const s=blank(),g=addItem(s,2027,'goal',1,'Learn'),a=addItem(s,2027,'action',0,'Late reading',g.id)
+  const block={...sleep,title:'',item:a.id,repeat:true,days:[6]}
+  saveWeekBlock(s,block,'2026-12-31')
+  assert.equal(checklist(s,'2027-01-03').length,1)
+  assert.equal(checklist(s,'2027-01-04').length,0)
+  saveWeekBlock(s,{...block,days:[1]},'2027-01-04')
+  assert.equal(checklist(s,'2027-01-03').length,1)
+  assert.equal(checklist(s,'2027-01-05').length,1)
+  remove(s,'weekAct',block.id,'2027-01-04')
+  assert.equal(checklist(s,'2027-01-05').length,0)
+  assert.equal(checklist(s,'2027-01-03').length,1)
+  assert.throws(()=>parseBackup(backup({...s,weekAct:[{...sleep,repeat:true}]})))
+})
 test('undated week splits sleep at midnight, combines both portions, and counts flexible minutes',()=>{
   const {days,issue}=weekBudget([lunch,sleep,custom('Read',[0],{minutes:60})])
   assert.equal(issue,undefined)

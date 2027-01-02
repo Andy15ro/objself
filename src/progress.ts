@@ -6,11 +6,21 @@ import type { State, Tracker } from './model.ts'
 export type ProgressView = {year:number,list:boolean,month:number,scroll:number}
 export const palette=['#3478E5','#8557CD','#D85787','#E3843C','#D0A32C','#218862','#138897']
 export const trackers=(s:State,y:number)=>s.trackers.filter(t=>getItem(s,t.item).year===y)
-const dot=(color:string)=>`<i class="swatch" style="background:${color}"></i>`
+const dot=(color:string,level=scale.indexOf(color))=>`<i class="swatch" data-level="${level}" style="--fill:${color}"></i>`
 const overallLegend=()=>`<div class="legend"><span>Daily completions</span>${scale.map((c,n)=>`<span>${dot(c)}${n}${n===5?'+':''}</span>`).join('')}</div>`
 export function progress(s:State,v:ProgressView,today:string) {
   const {days,columns}=calendar(v.year)
   const data=totals(s)
+  const amounts=days.map(({day})=>data.get(day)?.size||0)
+  const byMonth=months.map((_,n)=>days.reduce((a,{day},i)=>Number(day.slice(5,7))===n+1?a+amounts[i]:a,0))
+  const peak=Math.max(1,...byMonth)
+  const summary=`<section class="x-year" aria-label="Annual activity">
+    <div><span>Completions</span><strong>${amounts.reduce((a,b)=>a+b,0).toLocaleString()}</strong></div>
+    <div><span>Active days</span><strong>${amounts.filter(Boolean).length}<small> / ${days.length}</small></strong></div>
+    <div class="x-months">${byMonth.map((value,n)=>{
+      const label=months[n]+' · '+count(value,'completion')
+      return `<button data-act="month-jump" data-pos="${n}" title="${label}" aria-label="${label}"><i style="height:${Math.max(4,value/peak*100)}%" class="${value?'active':''}"></i><span>${months[n]}</span></button>`
+    }).join('')}</div></section>`
   const all=trackers(s,v.year)
   const canTrack=active(s,v.year).some(i=>i.kind!=='ambition')
   const monthsRow=days.filter(({day})=>day.endsWith('-01')).map(({column},i)=>`<span data-month="${i}" style="grid-column:${column+1}">${months[i]}</span>`).join('')
@@ -24,24 +34,26 @@ export function progress(s:State,v:ProgressView,today:string) {
       const value=t?(done?'Checked':'Not checked'):count(n,'completion')
       const desc=formatDay(day)+' · '+value+(day>today?' · Future':'')
       const fill=t?done?t.color:scale[0]:shade(n)
-      const attrs=`data-act="inspect" data-date="${day}" data-id="${t?.item||''}" aria-label="${desc}"`
-      if(v.list) return `<button class="link-row" ${attrs}>${dot(fill)}<span>${formatDay(day,'brief')}</span>${day>today?'Future · ':''}${value}</button>`
+      const level=t?(done?-1:0):Math.min(n,5)
+      const attrs=`data-act="inspect" data-level="${level}" data-date="${day}" data-id="${t?.item||''}" aria-label="${desc}"`
+      if(v.list) return `<button class="link-row" ${attrs}>${dot(fill,level)}<span>${formatDay(day,'brief')}</span>${day>today?'Future · ':''}${value}</button>`
       const tab=day===today || (!today.startsWith(v.year+'-') && day===days[0].day)
       return `<button class="square ${day===today?'now':''} ${day>today?'future':''}" style="grid-column:${column+1};grid-row:${row+1};--fill:${fill}" ${attrs} tabindex="${tab?0:-1}" data-tip="${desc}"></button>`
     }).join('')
     return `<section class="annual" aria-label="${title}">
-      <header class="annual-head"><h2>${t?dot(t.color):''}${title}</h2><span>${count(total,t?'day':'completion')}</span>
+      <header class="annual-head"><h2>${t?dot(t.color,-1):''}${title}</h2><span>${count(total,t?'day':'completion')}</span>
         ${t?ib('tracker-menu','Manage '+t.title,'more',idAttr(t.id)):''}</header>
       ${v.list?`<div class="date-list">${cells}</div>`:`<div class="heat-scroll"><div class="heat" style="--weeks:${columns}">
         <div class="months">${monthsRow}</div>
         <div class="week-labels">${weekdays.map(w=>`<span>${w}</span>`).join('')}</div>
         <div class="squares" role="group" aria-label="${title}, use arrow keys to navigate">${cells}</div>
       </div></div>`}
-      <footer>${t?`<div class="legend"><span>${dot(scale[0])}Not checked</span><span>${dot(t.color)}Checked</span></div>`:overallLegend()}
+      <footer>${t?`<div class="legend"><span>${dot(scale[0])}Not checked</span><span>${dot(t.color,-1)}Checked</span></div>`:overallLegend()}
       <span class="future-key"><i class="swatch future"></i>Future</span></footer>
     </section>`
   }
   return `<header class="page-head"><div class="row"><h1>Progress</h1>${yearSelect(s,v.year)}</div>${button('track','<span>New tracker</span>','plus','aria-label="New tracker"','primary')}</header>
+    ${summary}
     <div class="row tools"><div class="row tight"><span class="pick"><select id="jump" aria-label="Jump to month">
     ${months.map((m,i)=>option(String(i),m,v.month===i)).join('')}</select>${icon('down',15)}</span>
     ${button('list',v.list?'Calendar':'Date list',v.list?'grid':'list','','plain')}</div>

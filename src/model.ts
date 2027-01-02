@@ -6,6 +6,8 @@ import {defaults,validateExtras} from './extras.ts'
 import type {Extras,Removed} from './extras.ts'
 import {newPlus,upgrade,validatePlus} from './plus.ts'
 import type {Plus} from './plus.ts'
+import {initialPersonal,validatePersonal} from './personal.ts'
+import type {Personal} from './personal.ts'
 
 export type Kind = 'ambition'|'goal'|'action'
 export type Timing = {start:string,end:string} | {minutes:number}
@@ -20,6 +22,7 @@ export type JournalEntry = {date:Day, score:number|null, note:string}
 export const noteLimit=10000
 export type Tracker = {id:string, item:string, title:string, color:string, hidden:boolean}
 export type State = {
+  studio:Personal
   plus:Plus
   extras:Extras
   plans: {year:number}[], items:Item[], rules:Rule[], skips:Mark[],
@@ -30,6 +33,7 @@ export const slots = [0,1,2,3,5,6,7,8]
 export const allDays = sequence(7)
 export const uid = () => crypto.randomUUID() as string
 export const blank = ():State => ({
+  studio:initialPersonal(),
   plus:newPlus(),
   extras:defaults(),
   plans:[], items:[], rules:[], skips:[], completions:[], orders:[], trackers:[],
@@ -78,6 +82,36 @@ export function preview(rule:Rule) {
 }
 const includes = (marks:Mark[],item:string,date:Day) => marks.some(m=>m.item===item && m.date===date)
 export const checked = (s:State,item:string,date:Day) => includes(s.completions,item,date)
+export const followsWeek=(s:State,id:string)=>s.weekAct.some(b=>b.repeat&&b.item===id)
+export function routineTime(s:State,i:Item,date:Day){
+  const blocks=s.weekAct.filter(b=>b.repeat&&b.item===i.id&&b.days.includes(weekday(date)))
+  return blocks.length?blocks.map(b=>timeLabel(b.timing)).join(' · '):timeLabel(i.timing)
+}
+export function weekActions(s:State,today:Day){
+  return s.items.filter(i=>i.kind==='action'&&!i.archived&&i.year>=yearOf(today)&&s.weekAct.some(b=>b.item===i.id))
+}
+export function setWeekDays(s:State,id:string,enabled:boolean,today:Day){
+  const i=getItem(s,id)
+  if(!i||i.kind!=='action'||i.archived||i.year<yearOf(today))return
+  const blocks=s.weekAct.filter(b=>b.item===id)
+  const days=enabled?allDays.filter(n=>blocks.some(b=>b.days.includes(n))):[]
+  const start=i.year===yearOf(today)?today:first(i.year)
+  const rule={item:id,start,end:last(i.year),days}
+  const skips=s.skips.filter(m=>m.item===id&&m.date>=start)
+  stopFrom(s,id,start)
+  s.skips.push(...skips)
+  if(days.length&&preview(rule).length)s.rules.push(rule)
+  if(days.length)for(const b of blocks)b.repeat=true
+}
+export function saveWeekBlock(s:State,block:WeekBlock,today:Day){
+  const index=s.weekAct.findIndex(b=>b.id===block.id)
+  const old=s.weekAct[index]
+  const wasLinked=followsWeek(s,block.item)
+  if(index<0)s.weekAct.push(block)
+  else s.weekAct[index]=block
+  if(old?.repeat&&old.item!==block.item)setWeekDays(s,old.item,true,today)
+  if(block.repeat||wasLinked)setWeekDays(s,block.item,!!block.repeat,today)
+}
 export function scheduled(s:State,item:Item,date:Day) {
   if (checked(s,item.id,date)) return true
   return (!item.archived || date<item.archived) && !includes(s.skips,item.id,date) &&
@@ -130,6 +164,7 @@ export function skip(s:State,item:string,date:Day) {
 // Split a routine at the effective date. Keep any recorded days as explicit
 // single dates so even a later correction can be undone.
 export function stopFrom(s:State,item:string,from:Day) {
+  for(const b of s.weekAct)if(b.item===item)delete b.repeat
   s.rules=s.rules.filter(r=>r.item!==item || r.start<from)
   for(const r of s.rules) {
     if(r.item===item && r.end>=from) r.end=shift(from,-1)
@@ -202,7 +237,7 @@ export function parseBackup(raw:string):State {
   obj(s,Object.keys(blank()).join(' '))
   obj(s.preferences,'visited lastYear')
   check(typeof s.preferences.visited==='boolean' && year(s.preferences.lastYear))
-  for (const [k,v] of Object.entries(s)) if(!['preferences','extras','plus'].includes(k)) check(Array.isArray(v))
+  for (const [k,v] of Object.entries(s)) if(!['preferences','extras','plus','studio'].includes(k)) check(Array.isArray(v))
   for(const p of s.plans) { obj(p,'year'); check(year(p.year)) }
   unique(s.plans.map(p=>p.year))
   const items = new Map(s.items.map(i=>[i.id,i]))
@@ -261,7 +296,9 @@ export function parseBackup(raw:string):State {
   s.trackers.forEach(tracker)
   unique(s.trackers.map(t=>t.id))
   function block(b:WeekBlock) {
-    obj(b,'id item title days timing color')
+    const {repeat,...base}=b
+    obj(base,'id item title days timing color')
+    check(repeat===undefined || (repeat===true&&items.get(b.item)?.kind==='action'))
     check(id(b.id) && typeof b.color==='string' && /^#[\da-f]{6}$/i.test(b.color))
     if(b.item==='') title(b.title)
     else {check(id(b.item) && b.title==='');linked(b.item)}
@@ -285,6 +322,7 @@ export function parseBackup(raw:string):State {
     else validateExtras({...s,extras:{...defaults(),[row.kind]:[row.value]}},fail)
   })
   validatePlus(s,timingValid)
+  validatePersonal(s)
   return s
 }
 
@@ -293,10 +331,11 @@ export function remove(s:State,kind:Removed['kind'],key:string,date:Day) {
   const index=rows.findIndex(v=>('id' in v?v.id:v.date)===key)
   if(index<0) return
   const value=rows.splice(index,1)[0]
+  if(kind==='weekAct'&&'repeat' in value&&value.repeat)setWeekDays(s,value.item,true,date)
   s.extras.trash.unshift({kind,value,id:uid(),date} as Removed)
   s.extras.trash.length=Math.min(40,s.extras.trash.length)
 }
-export function recoverItem(s:State,id:string){
+export function recoverItem(s:State,id:string,today=localDay()){
   const item=getItem(s,id)
   if(item?.archived){
     if(item.parent && getItem(s,item.parent).archived) throw Error('Restore the parent goal first.')
@@ -315,6 +354,9 @@ export function recoverItem(s:State,id:string){
   if(rows.some(v=>'id' in value?'id' in v&&v.id===value.id:'date' in v&&v.date===value.date))
     throw Error('This entry already exists. Save a copy before replacing it.')
   if(row.kind==='weekAct' && weekBudget([...s.weekAct,row.value]).issue) throw Error('Make room in Week-act first.')
-  ;(rows as Removed['value'][]).push(value)
+  if(row.kind==='weekAct'){
+    if(followsWeek(s,row.value.item))row.value.repeat=true
+    saveWeekBlock(s,row.value,today)
+  }else (rows as Removed['value'][]).push(value)
   s.extras.trash=s.extras.trash.filter(r=>r!==row)
 }

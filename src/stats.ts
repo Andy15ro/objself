@@ -22,16 +22,32 @@ export function clockText(ms:number){
   const n=Math.floor(ms/1000)
   return [Math.floor(n/3600),Math.floor(n/60)%60,n%60].map(pad).join(':')
 }
+type Run=NonNullable<State['studio']['run']>
+function workMs(run:Run,span:number){
+  if(!run.work)return span
+  const period=(run.work+run.rest)*60000,work=run.work*60000
+  return Math.floor(span/period)*work+Math.min(span%period,work)
+}
+export function phase(s:State,now=Date.now()){
+  const t=s.extras.timer,run=s.studio.run
+  if(!t||!run?.work)return {ms:t?elapsed(t,now):0,label:!t?'Ready when you are':t.started?'In focus':'Paused'}
+  const span=run.span+(t.started?Math.max(now-t.started,0):0)
+  const period=(run.work+run.rest)*60000,at=span%period,rest=at>=run.work*60000
+  return {ms:Math.ceil(((rest?period:run.work*60000)-at)/1000)*1000,
+    label:(t.started?'':'Paused · ')+(rest?'Break':'Focus')+' · '+(Math.floor(span/period)+1)}
+}
 export function focus(s:State,action:string,key='',now=Date.now()){
   const x=s.extras,t=x.timer
+  const {run,flow}=s.studio
   if(action==='start'){
     const title=subject(s,key)
     if(!title||t) throw Error('Choose an activity or finish the running timer.')
     x.timer={key,title,started:now,parts:[]}
+    s.studio.run={begin:now,span:0,interruptions:0,work:flow.cycles?flow.work:0,rest:flow.rest}
     return
   }
   if(!t) return
-  if(action==='discard'){x.timer=null;return}
+  if(action==='discard'){x.timer=null;s.studio.run=null;return}
   if(action==='resume'){if(!t.started)t.started=now;return}
   if(t.started){
     if(t.started>now || now-t.started>31*86400000) throw Error('Check the device clock or discard this timer.')
@@ -42,14 +58,24 @@ export function focus(s:State,action:string,key='',now=Date.now()){
       const end=Math.min(now,current.setHours(24,0,0,0))
       if(end<=at) throw Error('Check the device clock.')
       const part=t.parts.find(p=>p.date===date)
-      if(part) part.ms+=end-at
-      else t.parts.push({date,ms:end-at})
+      let ms=end-at
+      if(run){
+        const before=workMs(run,run.span)
+        run.span+=ms
+        ms=workMs(run,run.span)-before
+      }
+      if(part) part.ms+=ms
+      else if(ms)t.parts.push({date,ms})
       at=end
     }
     t.started=0
+    if(action==='pause'&&run)run.interruptions++
   }
   if(action==='finish'){
-    for(const part of t.parts) x.sessions.push({...part,key:t.key,title:t.title,id:uid()})
+    const sessions=t.parts.map(part=>({...part,key:t.key,title:t.title,id:uid()}))
+    x.sessions.push(...sessions)
+    if(run&&sessions.length)s.studio.logs.push({id:sessions[0].id,begin:run.begin,ms:elapsed(t),interruptions:run.interruptions})
+    s.studio.run=null
     x.timer=null
   }
 }

@@ -1,6 +1,6 @@
 import { $, $$, escape as e, icon, ib, button, idAttr, count, heading, emptyIcon } from './ui.ts'
 import { first,last,yearOf,formatDay,shift,weekday,weekdays,months,sequence,shade,validDay } from './dates.ts'
-import { active,bySlot,getItem,checked,scheduled,checklist,totals,matches,allDays,preview,weeklyAgenda,timeLabel } from './model.ts'
+import { active,bySlot,getItem,checked,scheduled,checklist,totals,matches,allDays,preview,weeklyAgenda,followsWeek,routineTime } from './model.ts'
 import type { State, Item, Rule } from './model.ts'
 
 function viewHeader(title:string,weekly:boolean) {
@@ -42,7 +42,7 @@ function weekPage(s:State,day:string,today:string) {
             <span>${weekdays[index]}</span><strong>${Number(date.slice(-2))}</strong>
           </button>
           <div class="week-slots">${remaining.map(i=>{
-            const parent=getItem(s,i.parent),time=timeLabel(i.timing)
+            const parent=getItem(s,i.parent),time=routineTime(s,i,date)
             return `<div class="week-item ${i.favorite?'pinned':''}">
               <div class="week-controls">${checkButton(i,date,today,false)}${favoriteButton(i,date)}</div>
               <button type="button" class="week-details" data-act="item" ${idAttr(i.id)} data-date="${date}">
@@ -87,7 +87,7 @@ export function rows(s:State,d:string,today:string,focus='') {
   return `<ul class="tasks">${list.map(i=>{
     const done=checked(s,i.id,d)
     const parent=getItem(s,i.parent)
-    const sub=[timeLabel(i.timing),parent?.title, i.archived?'Archived':'',s.rules.some(r=>r.item===i.id && matches(r,d) && r.start!==r.end)?'Routine':'',focus===i.id?(done?'Checked':'Scheduled · unchecked'):''].filter(Boolean).map(t=>e(t!)).join(' · ')
+    const sub=[routineTime(s,i,d),parent?.title, i.archived?'Archived':'',followsWeek(s,i.id)?'Week-act':s.rules.some(r=>r.item===i.id && matches(r,d) && r.start!==r.end)?'Routine':'',focus===i.id?(done?'Checked':'Scheduled · unchecked'):''].filter(Boolean).map(t=>e(t!)).join(' · ')
     const attr=idAttr(i.id)+` data-date="${d}"`
     return `<li class="task ${focus===i.id?'highlight':''} ${done?'done':''}">
       ${checkButton(i,d,today,done)}
@@ -108,7 +108,7 @@ export function taskMenu(s:State,i:Item,d:string) {
     ${button('focus-pick','Focus mode','clock',idAttr('a/'+i.id),'primary')}
     ${button('move-up','Move up','up',idx===0?'disabled':'','outline')}
     ${button('move-down','Move down','down',idx===list.length-1?'disabled':'','outline')}
-    ${i.archived?'':button('change','Change routine from this date','loop','','outline')+
+    ${i.archived?'':button('change',followsWeek(s,i.id)?'Edit Week-act days':'Change routine from this date','loop','','outline')+
       button('stop','Stop scheduling from this date','calendar','','outline')}
     ${button('skip','Skip this occurrence','skip',checked(s,i.id,d)?'disabled':'','outline')}
     ${checked(s,i.id,d)?'<p>Uncheck this item before skipping it.</p>':''}
@@ -123,7 +123,7 @@ export function scheduleForm(s:State,v:ScheduleView) {
   const mode=r?r.days.length===7?'daily':'weekdays':v.mode
   const opts=['This date only','Every day','Selected weekdays']
   const choices=(i:Item)=>`<label class="choice" data-name="${e((i.title+' '+(getItem(s,i.parent)?.title||'')).toLowerCase())}">
-    <input type="checkbox" name="items" value="${i.id}" ${scheduled(s,i,v.date)?'checked':''}><span>${e(i.title)}</span><small>${i.kind==='goal'?'Goal':''}</small></label>`
+    <input type="checkbox" name="items" value="${i.id}" ${scheduled(s,i,v.date)?'checked':''} ${followsWeek(s,i.id)?'disabled':''}><span>${e(i.title)}</span><small>${followsWeek(s,i.id)?'Week-act':i.kind==='goal'?'Goal':''}</small></label>`
   return heading(v.change?'Change routine':item?mode==='once'?'Add to a day':'Set a routine':'Choose from plan')+
     `<form id="schedule" class="stack">
     ${item?`<div class="context">${icon('flag',17)}${e(item.title)}</div>`:
@@ -164,7 +164,7 @@ export function updateSchedule(s:State,v:ScheduleView,resetSelection=false) {
       input.checked=input.defaultChecked || wasSelected
     }
   }
-  const enabled=!!v.item||picks.some(i=>i.checked || (i.defaultChecked && mode==='once'))
+  const enabled=!!v.item||picks.some(i=>!i.disabled&&(i.checked || (i.defaultChecked && mode==='once')))
   $<HTMLButtonElement>('#schedule [type=submit]').disabled=!next.length || !enabled
   const already=mode==='once' && v.item && next.length && scheduled(s,getItem(s,v.item),rule.start)
   $('#occurrences').textContent=next.length ?

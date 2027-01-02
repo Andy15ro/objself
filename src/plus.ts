@@ -1,6 +1,7 @@
 import type {State,Timing} from './model.ts'
 import type {Page} from './extras.ts'
 import {pages} from './extras.ts'
+import {initialPersonal} from './personal.ts'
 import {validDay} from './dates.ts'
 import {weekBudget} from './budget.ts'
 
@@ -28,10 +29,12 @@ export const newPlus=():Plus=>({
   alerts:{enabled:false,start:true,unresolved:1020,sleep:1320,review:1260,week:1080,quiet:1380,wake:420}
 })
 export function upgrade(s:State){
-  if(s.plus!==undefined) return
-  s.plus=newPlus()
+  const old=s.plus===undefined,classic=s.studio===undefined
+  if(old)s.plus=newPlus()
+  if(classic)s.studio=initialPersonal()
   if(Array.isArray(s.extras?.order)){
-    for(const k of ['smart','audit','life'] as Page[]) if(!s.extras.order.includes(k))s.extras.order.push(k)
+    if(old)for(const k of ['smart','audit','life'] as Page[]) if(!s.extras.order.includes(k))s.extras.order.push(k)
+    if((old||classic)&&!s.extras.order.includes('explore'))s.extras.order.push('explore')
   }
 }
 export function activityKey(b:{id:string,item:string}){return b.item?'a/'+b.item:'w/'+b.id}

@@ -5,6 +5,13 @@ export const $ = <T extends HTMLElement = HTMLElement>(q:string, root:ParentNode
 export const $$ = <T extends HTMLElement = HTMLElement>(q:string, root:ParentNode=document) => Array.from(root.querySelectorAll<T>(q))
 export const escape = (v:string) => v.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;")
 const paths:Record<string,string> = {
+  compass:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM16.5 7.5L14 14L7.5 16.5L10 10Z',
+  undo:'M9 5L3 11L9 17M3 11H14Q21 11 21 19',
+  redo:'M15 5L21 11L15 17M21 11H10Q3 11 3 19',
+  layout:'M3 3H21V10H3ZM3 14H10V21H3ZM14 14H21V21H14Z',
+  play:'M7 4L20 12L7 20Z',
+  moon:'M20.8 14.5A9 9 0 0 1 9.5 3.2a9 9 0 1 0 11.3 11.3Z',
+  sun:'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 2V4M12 20V22M2 12H4M20 12H22M5 5L6.5 6.5M17.5 17.5L19 19M5 19L6.5 17.5M17.5 6.5L19 5',
   spark:'M10 3L12.4 9.6L19 12L12.4 14.4L10 21L7.6 14.4L1 12L7.6 9.6ZM19 2V8M16 5H22M20 17V21M18 19H22',
   trend:'M3 19H21M3 5V19M6 14L11 9L14 12L21 5M16 5H21V10',
   audit:'M4 5H20M4 12H20M4 19H20M7 3V7M17 10V14M11 17V21',

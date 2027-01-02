@@ -53,9 +53,17 @@ test('portable HTML preserves all data and runs with no host or account',async()
       }
       const click=(act,info={})=>handlers.click({target:{closest:()=>({dataset:{act,...info}})}})
       const nav=page=>click('nav',{page})
-      for(const page of ['today','journal','weekact','plan','progress','insights','review','focus','ideas','smart','audit','life','home']){
+      click('theme')
+      if(context.document.documentElement.dataset.dark!=='true')throw Error('Dark mode failed')
+      click('theme')
+      if(context.document.documentElement.dataset.dark!=='false')throw Error('Light mode failed')
+      for(const page of ['today','journal','weekact','plan','progress','insights','review','focus','ideas','smart','audit','life','explore','home']){
         nav(page)
         if(!app.innerHTML.includes('<main class="'+page+'">'))throw Error('Missing view '+page)
+      }
+      for(const id of ['live','tree','dna','vision','weeks','wrapped','money']){
+        click('x-tab',{id})
+        if(!app.innerHTML.includes('<main class="explore">')||app.innerHTML.includes('d="undefined"'))throw Error('Missing panel '+id)
       }
       click('settings')
       if(!sheet.innerHTML.includes('Restore from backup')) throw Error('Missing restore action')

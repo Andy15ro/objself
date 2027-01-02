@@ -409,6 +409,19 @@ async function run(){
   click('dialog [type=submit]')
   assert(find('.smart').textContent.includes('10 min between'),'Smart day preferences')
   pass('Dashboard, Focus, Brain Dump, reviews and mobile reports')
+  nav('progress')
+  if(doc().documentElement.dataset.dark!=='true')go('theme')
+  const color=q=>frame.contentWindow.getComputedStyle(find(q)).backgroundColor
+  assert(color('.heat-scroll')==='rgb(13, 20, 20)','Dark calendar background')
+  assert(color('.square[data-level="0"]:not(.future)')==='rgb(40, 52, 52)','Dark empty day')
+  click('[data-act=month-jump][data-pos="3"]')
+  fits()
+  nav('explore')
+  for(const id of ['live','tree','dna','vision','weeks','wrapped','money']){
+    click('[data-act=x-tab][data-id="'+id+'"]')
+    fits()
+  }
+  pass('Dark calendar and mobile Explore panels')
   nav('journal')
   result.textContent='PASS · '+result.textContent
 }

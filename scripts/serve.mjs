@@ -19,7 +19,7 @@ export async function serve(port, dev = false, test = false) {
       res.writeHead(200, {
         'Content-Type': mime[path.split('.').pop()] + '; charset=utf-8',
         'Cache-Control': 'no-cache',
-        'Content-Security-Policy': "default-src 'self'; connect-src 'self' https:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors "+(test?"'self'":"'none'")
+        'Content-Security-Policy': "default-src 'self'; connect-src 'self' https:; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors "+(test?"'self'":"'none'")
       })
       res.end(body)
     } catch (error) {

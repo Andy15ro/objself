@@ -1,4 +1,14 @@
-# Objself 
+# Objself
+
+## Dashboard și Explore
+
+- În Dashboard, butonul cu pătrățele de lângă Focus deschide configurarea cardurilor. Le poți ascunde, muta sau redimensiona. Pe telefon apar într-o singură coloană.
+- Quick Add acceptă „Mâine la 17:00 sală 90 min” sau „În fiecare luni, miercuri și vineri citesc 30 min”. Verifică propunerea și alege obiectivul. Repetările se opresc la finalul anului.
+- Explore → Live Day arată programul din Smart Day, timpul liber până la miezul nopții și următoarea activitate. Poți amâna cu 15 minute activitățile flexibile. Energy modifică programul doar după ce bifezi aplicarea. Lista Today păstrează sarcinile amânate de Energy.
+- Explore mai include arborele obiectivelor, Personal DNA, Vision Board, calendarul vieții, Wrapped lunar sau anual și finanțele introduse manual. Imaginile micșorate, notițele și sumele sunt incluse în sincronizare și în backup. Nu publica fișierele tale de backup pe GitHub.
+- În Focus poți activa Pomodoro înainte de pornire. Pauzele automate nu intră în timpul lucrat. Sunetul ambiental este opțional. Pentru trofee activează My life → Rewards. Early Bird folosește orele trecute prin Log wake time.
+- Settings → Undo și Redo păstrează 20 de modificări în sesiunea curentă. Istoricul se golește la reîncărcare, restaurare sau primirea unei versiuni noi din cont. Pe PC poți folosi Ctrl+Z și Ctrl+Y în afara câmpurilor de editare.
+- În Progress poți selecta o lună din graficul anual. Modul întunecat schimbă și fundalul calendarului, legenda și zilele fără bifă. În Settings → Appearance & navigation găsești și Midnight, Lavender și AMOLED.
 
 Planificator personal în TypeScript, realizat cu ajutorul Codex, cu interfață în engleză. O bifă în lista zilei actualizează totalul general și toate calendarele legate de acel obiectiv sau de acea acțiune.
 <img width="1266" height="674" alt="image" src="https://github.com/user-attachments/assets/4cf9f75d-f595-4600-b14b-6f7704f575f8" />
@@ -101,6 +111,10 @@ Deschide [Objself](http://127.0.0.1:5173) și păstrează terminalul deschis. Po
 - **Settings → Trash & archives** permite recuperarea ultimelor 40 de elemente eliminate și a elementelor arhivate din plan. În **Appearance & navigation** alegi culorile și ordinea secțiunilor. Pe telefon, primele patru sunt în bara de jos, celelalte în **More**. Pentru instalare folosește meniul browserului sau **Share → Add to Home Screen** pe iPhone, dacă opțiunea este disponibilă.
 
 ## Planificarea săptămânii
+
+Pentru modul întunecat apasă pe lună în bara din stânga pe PC sau în antet pe telefon. Soarele readuce tema luminoasă. Pentru adaptare automată la dispozitiv alege **Settings → Appearance & navigation → Display → System**.
+
+În **Week-act → Sync to Today** bifează acțiunile din plan pe care vrei să le repeți și apasă **Apply to Today**. Se folosesc zilele de început ale tuturor blocurilor aceleiași acțiuni. Dacă ai mai multe blocuri în aceeași zi, în Today apare o singură bifă. Sincronizarea înlocuiește programările viitoare ale acțiunii începând de azi, în limitele anului planului. Zilele deja bifate și omisiunile se păstrează. Pentru acțiuni noi din **From plan**, folosește **Repeat in Today**. Debifarea oprește rutina pentru întreaga acțiune. Somnul, mesele și celelalte blocuri **Custom** rămân separate.
 
 În **Today → Week** vezi toate activitățile programate și încă nebifate, de luni până duminică. Săgețile schimbă săptămâna. Apasă **Add** sub o zi pentru a programa activități sau data pentru a deschide lista completă a zilei. Dacă bifezi o activitate, aceasta dispare din panoul săptămânal. Poți anula bifa din **Day**.
 

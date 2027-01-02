@@ -72,6 +72,25 @@ export class Workspace {
   repo:Repository
   onStatus:()=>void = ()=>{}
   onCommit:(value:State)=>void = ()=>{}
+  private past:State[]=[]
+  private future:State[]=[]
+  private typing=0
+  clearHistory(){
+    this.past=[]
+    this.future=[]
+    this.typing=0
+  }
+  travel(redo=false){
+    const from=redo?this.future:this.past,to=redo?this.past:this.future
+    const target=from.at(-1)
+    if(!target||this.failure)return false
+    const prev=this.value
+    this.replace(target,false,0,false)
+    from.pop()
+    to.push(prev)
+    this.typing=0
+    return true
+  }
   constructor(repo:Repository,initial:State) {
     this.repo=repo
     this.value=this.committed=initial
@@ -82,8 +101,17 @@ export class Workspace {
     fn(draft)
     this.replace(draft,false,delay)
   }
-  replace(value:State,restore=false,delay=0) {
+  replace(value:State,restore=false,delay=0,record=true) {
     this.repo.stage?.(value,restore)
+    if(restore)this.clearHistory()
+    else if(record){
+      if(!delay||!this.typing||Date.now()-this.typing>1200){
+        this.past.push(this.value)
+        if(this.past.length>20)this.past.shift()
+      }
+      this.typing=delay?Date.now():0
+      this.future=[]
+    }
     this.value=value
     // Only defer network writes. The cloud draft above is already on this device.
     if(this.timer!==undefined) clearTimeout(this.timer)
@@ -115,6 +143,7 @@ export class Workspace {
       this.failure=e instanceof Error ? e.message : 'Storage unavailable.'
       this.retryValue=this.value
       this.value=this.committed
+      this.clearHistory()
     } finally {
       this.writing=false
       this.pending=this.timer!==undefined
